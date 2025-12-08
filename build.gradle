@@ -1,0 +1,39 @@
+plugins {
+    id 'java'
+    id 'application'
+    id 'org.openjfx.javafxplugin' version '0.0.13'
+}
+group = 'liquidwar'
+version = '1.0-SNAPSHOT'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.10.1'
+    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.10.1'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+javafx {
+    version = "21"
+    modules = [ 'javafx.controls', 'javafx.graphics' ]
+}
+
+application {
+    mainClass = 'liquidwar.LiquidWarApp'
+}
+
+task runGame(type: JavaExec) {
+    dependsOn build
+    group = "Execution"
+    description = "Lancer Liquid War"
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'liquidwar.LiquidWarApp'
+}
