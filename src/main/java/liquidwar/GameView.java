@@ -7,7 +7,6 @@ import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
 
-
 public class GameView {
     private final GameModel model;
     private final Canvas canvas;
@@ -25,38 +24,44 @@ public class GameView {
         this.rawPixels = new int[model.getWidth() * model.getHeight()];
     }
 
-    public Canvas getCanvas() {
-        return canvas;
-    }
+    public Canvas getCanvas() { return canvas; }
 
     public void render() {
         int width = model.getWidth();
         int height = model.getHeight();
-    
-        int colorWall = 0xFFFF8000; 
-        int colorReste = 0xFF000000;
+        int colorWall = 0xFFFF8000; // Orange
 
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                int index = y * width + x;
-                if (model.isObstacle(x, y)) {
-                    rawPixels[index] = colorWall;
+        for (int i = 0; i < rawPixels.length; i++) {
+            int x = i % width;
+            int y = i / width;
+
+            if (model.isObstacle(x, y)) {
+                rawPixels[i] = colorWall;
+            } else {
+                int dist = model.getDistance(x, y);
+                
+                if (dist == Integer.MAX_VALUE) {
+                    rawPixels[i] = 0xFF000000;
                 } else {
-                    rawPixels[index] = colorReste;
+                    rawPixels[i] = 0xFF000000;
                 }
             }
         }
-        pixelWriter.setPixels(0, 0, width, height, 
-            PixelFormat.getIntArgbInstance(), rawPixels, 0, width);
-        gc.drawImage(bufferImage, 0, 0);
-        drawCursor();
-    }
+        Player p = model.getPlayer();
+        int pColor = p.getColorInt();
+        for (Particle part : p.getParticles()) {
+            int px = part.getX();
+            int py = part.getY();
+            if (px >= 0 && px < width && py >= 0 && py < height) {
+                rawPixels[py * width + px] = pColor;
+            }
+        }
 
-    private void drawCursor() {
+        pixelWriter.setPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), rawPixels, 0, width);
+        gc.drawImage(bufferImage, 0, 0);
         int cx = model.getCursorX();
         int cy = model.getCursorY();
-        
-        gc.setStroke(Color.WHITE);
+        gc.setStroke(Color.RED);
         gc.setLineWidth(2);
         gc.strokeLine(cx - 10, cy, cx + 10, cy);
         gc.strokeLine(cx, cy - 10, cx, cy + 10);
