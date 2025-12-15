@@ -29,39 +29,44 @@ public class GameView {
     public void render() {
         int width = model.getWidth();
         int height = model.getHeight();
-        int colorWall = 0xFFFF8000; // Orange
+        int colorWall = 0xFFFF8000;
+        int colorBlack = 0xFF000000;
 
+        // 1. Fond (Murs)
         for (int i = 0; i < rawPixels.length; i++) {
-            int x = i % width;
-            int y = i / width;
-
-            if (model.isObstacle(x, y)) {
+            if (model.isObstacle(i % width, i / width)) {
                 rawPixels[i] = colorWall;
             } else {
-                int dist = model.getDistance(x, y);
-                
-                if (dist == Integer.MAX_VALUE) {
-                    rawPixels[i] = 0xFF000000;
-                } else {
-                    rawPixels[i] = 0xFF000000;
-                }
+                rawPixels[i] = colorBlack;
             }
         }
-        Player p = model.getPlayer();
-        int pColor = p.getColorInt();
-        for (Particle part : p.getParticles()) {
-            int px = part.getX();
-            int py = part.getY();
-            if (px >= 0 && px < width && py >= 0 && py < height) {
-                rawPixels[py * width + px] = pColor;
+
+        // 2. Particules de TOUS les joueurs
+        for (Player p : model.getAllPlayers()) {
+            int pColor = p.getColorInt();
+            
+            for (Particle part : p.getParticles()) {
+                int px = part.getX();
+                int py = part.getY();
+                if (px >= 0 && px < width && py >= 0 && py < height) {
+                    rawPixels[py * width + px] = pColor;
+                }
             }
         }
 
         pixelWriter.setPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), rawPixels, 0, width);
         gc.drawImage(bufferImage, 0, 0);
-        int cx = model.getCursorX();
-        int cy = model.getCursorY();
-        gc.setStroke(Color.RED);
+        
+        // 3. Dessiner les curseurs de tous les joueurs
+        for (Player p : model.getAllPlayers()) {
+            drawCursor(p);
+        }
+    }
+
+    private void drawCursor(Player p) {
+        int cx = p.getCursorX();
+        int cy = p.getCursorY();
+        gc.setStroke(p.getColor()); // Couleur du joueur
         gc.setLineWidth(2);
         gc.strokeLine(cx - 10, cy, cx + 10, cy);
         gc.strokeLine(cx, cy - 10, cx, cy + 10);
