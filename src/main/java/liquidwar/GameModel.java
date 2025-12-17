@@ -23,9 +23,15 @@ public class GameModel {
     private final int[] ownerMap; 
 
     private final int seed;
-    
+    private static final int ENERGIE_MIN = 20;
+private static final int ENERGIE_MAX = 100;
+private static final int VOL = 10;   // attaque
+private static final int DON = 5;    // transfert
+
     // NOUVEAU : Tableau de joueurs
     private final Player[] players;
+    private final Particle[] particleAt;
+
 
     public GameModel(int width, int height) {
         this.width = width;
@@ -33,6 +39,8 @@ public class GameModel {
         this.obstacles = new boolean[width * height];
         this.densityMap = new int[width * height];
         this.ownerMap = new int[width * height];
+        this.particleAt = new Particle[width * height];
+
         
         // On initialise 2 joueurs
         this.players = new Player[2];
@@ -49,9 +57,11 @@ public class GameModel {
         generateMap();
         
         // Spawn des armées (2000 chacun)
-        for (Player p : players) {
-            p.spawnSafeParticles(2000, width, height, obstacles);
-        }
+        boolean[] occGlobal = new boolean[width * height];
+for (Player p : players) {
+    p.spawnSafeParticles(2000, width, height, obstacles, occGlobal);
+}
+
     }
 
     private void generateMap() {
@@ -126,67 +136,218 @@ public class GameModel {
     
     // --- 2. DÉPLACEMENT (Tout le monde bouge) ---
     private void moveParticles() {
-        Arrays.fill(densityMap, 0);
-        
-        // On remplit la carte de densité avec TOUTES les particules
-        for (Player p : players) {
-            for (Particle part : p.getParticles()) {
-                 int idx = part.getY() * width + part.getX();
-                 if (idx >= 0 && idx < densityMap.length) densityMap[idx]++;
+    final int[] dx = {0, 0, -1, 1, -1, 1, -1, 1};
+    final int[] dy = {-1, 1, 0, 0, -1, -1, 1, 1};
+
+    for (int team = 0; team < players.length; team++) {
+        int[] grad = distances[team];
+
+        for (Particle me : players[team].getParticles()) {
+            int x = me.getX();
+            int y = me.getY();
+            int here = y * width + x;
+
+            int current = grad[here];
+            if (current == 0 || current == Integer.MAX_VALUE) continue;
+
+            // 1) distance minimale parmi les voisins (définit les "directions principales")
+            int minNeighbor = Integer.MAX_VALUE;
+            for (int k = 0; k < 8; k++) {
+                int nx = x + dx[k], ny = y + dy[k];
+                if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+                int nIdx = ny * width + nx;
+                if (obstacles[nIdx]) continue;
+                minNeighbor = Math.min(minNeighbor, grad[nIdx]);
             }
-        }
+            if (minNeighbor == Integer.MAX_VALUE) continue;
 
-        int[] dx = {0, 0, -1, 1, -1, 1, -1, 1};
-        int[] dy = {-1, 1, 0, 0, -1, -1, 1, 1};
-        int MAX_DENSITY = 5; 
+            // Candidats
+            int principalFreeIdx = -1;
+            int goodFreeIdx = -1;
+            int goodFreeDist = Integer.MAX_VALUE;
+            int acceptableFreeIdx = -1;
 
-        // Chaque joueur bouge ses troupes selon SON gradient
-        for (int i = 0; i < players.length; i++) {
-            Player p = players[i];
-            int[] myGradient = distances[i]; // Le gradient de ce joueur
-            
-            for (Particle part : p.getParticles()) {
-                int x = part.getX();
-                int y = part.getY();
-                int idx = y * width + x;
-                
-                int currentDist = (idx >= 0 && idx < myGradient.length) ? myGradient[idx] : Integer.MAX_VALUE;
-                
-                if (currentDist == 0 || currentDist == Integer.MAX_VALUE) continue;
+            int principalEnemyIdx = -1;
+            int goodEnemyIdx = -1;
+            int principalAllyIdx = -1;
 
-                int bestX = x;
-                int bestY = y;
-                int bestDist = currentDist;
+            for (int k = 0; k < 8; k++) {
+                int nx = x + dx[k], ny = y + dy[k];
+                if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
 
-                for (int k = 0; k < 8; k++) {
-                    int nx = x + dx[k];
-                    int ny = y + dy[k];
-                    int nIdx = ny * width + nx;
-                    
-                    if (nIdx < 0 || nIdx >= myGradient.length) continue;
-                    
-                    int dist = myGradient[nIdx];
-                    
-                    if (dist < bestDist) {
-                        if (densityMap[nIdx] < MAX_DENSITY) {
-                            bestDist = dist;
-                            bestX = nx;
-                            bestY = ny;
-                        }
+                int nIdx = ny * width + nx;
+                if (obstacles[nIdx]) continue;
+
+                int dist = grad[nIdx];
+                int occ = ownerMap[nIdx]; // -1 vide, sinon team
+
+                boolean principal = (dist == minNeighbor);
+                boolean good = (dist < current);
+                boolean acceptable = (dist == current);
+
+                // 1) principal libre
+                if (principal && occ == -1 && principalFreeIdx == -1) {
+                    principalFreeIdx = nIdx;
+                }
+
+                // 2) bonne direction libre (on prend la meilleure dist)
+                if (good && occ == -1) {
+                    if (dist < goodFreeDist) {
+                        goodFreeDist = dist;
+                        goodFreeIdx = nIdx;
                     }
                 }
 
-                if (bestDist < currentDist) {
-                    int oldIdx = y * width + x;
-                    int newIdx = bestY * width + bestX;
-                    densityMap[oldIdx]--;
-                    densityMap[newIdx]++;
-                    part.setX(bestX);
-                    part.setY(bestY);
+                // 3) acceptable libre (première trouvée)
+                if (acceptable && occ == -1 && acceptableFreeIdx == -1) {
+                    acceptableFreeIdx = nIdx;
                 }
+
+                // 4) principal occupé par ennemi
+                if (principal && occ != -1 && occ != team && principalEnemyIdx == -1) {
+                    principalEnemyIdx = nIdx;
+                }
+
+                // 5) bonne direction occupée par ennemi
+                if (good && occ != -1 && occ != team && goodEnemyIdx == -1) {
+                    goodEnemyIdx = nIdx;
+                }
+
+                // 6) principal occupé par allié
+                if (principal && occ == team && principalAllyIdx == -1) {
+                    principalAllyIdx = nIdx;
+                }
+            }
+
+            // appliquer règles 1..7
+            if (principalFreeIdx != -1) {
+                moveTo(team, me, here, principalFreeIdx);
+                continue;
+            }
+            if (goodFreeIdx != -1) {
+                moveTo(team, me, here, goodFreeIdx);
+                continue;
+            }
+            if (acceptableFreeIdx != -1) {
+                moveTo(team, me, here, acceptableFreeIdx);
+                continue;
+            }
+            if (principalEnemyIdx != -1) {
+                attack(team, me, principalEnemyIdx);
+                continue;
+            }
+            if (goodEnemyIdx != -1) {
+                attack(team, me, goodEnemyIdx);
+                continue;
+            }
+            if (principalAllyIdx != -1) {
+                transferEnergy(me, principalAllyIdx);
             }
         }
     }
+}
+
+private void moveTo(int team, Particle me, int fromIdx, int toIdx) {
+    ownerMap[fromIdx] = -1;
+    particleAt[fromIdx] = null;
+
+    ownerMap[toIdx] = team;
+    particleAt[toIdx] = me;
+
+    me.setX(toIdx % width);
+    me.setY(toIdx / width);
+}
+
+private void attack(int attackerTeam, Particle attacker, int targetIdx) {
+    Particle target = particleAt[targetIdx];
+    if (target == null) return;
+
+    int targetTeam = ownerMap[targetIdx];
+    if (targetTeam == -1 || targetTeam == attackerTeam) return;
+
+    int taken = Math.min(VOL, target.getLife());
+    target.takeDamage(taken);
+    attacker.heal(taken); // vole = récupère
+
+    if (target.getLife() <= ENERGIE_MIN) {
+    int newTeam = attackerTeam;
+
+    target.convertTo(newTeam);      // change playerId + reset life
+    ownerMap[targetIdx] = newTeam;  // la case appartient au nouveau camp
+    particleAt[targetIdx] = target; // l’objet reste le même
+}
+
+}
+private void reconcileTeams() {
+    // On reconstruit deux listes en une passe (O(N))
+    List<Particle> team0 = new ArrayList<>(players[0].getParticles().size());
+    List<Particle> team1 = new ArrayList<>(players[1].getParticles().size());
+
+    for (Particle p : players[0].getParticles()) {
+        if (p.getPlayerId() == 0) team0.add(p);
+        else team1.add(p);
+    }
+    for (Particle p : players[1].getParticles()) {
+        if (p.getPlayerId() == 1) team1.add(p);
+        else team0.add(p);
+    }
+
+    players[0].getParticles().clear();
+    players[0].getParticles().addAll(team0);
+
+    players[1].getParticles().clear();
+    players[1].getParticles().addAll(team1);
+}
+
+
+private void transferEnergy(Particle donor, int allyIdx) {
+    Particle ally = particleAt[allyIdx];
+    if (ally == null) return;
+
+    if (donor.getLife() <= ENERGIE_MIN) return;
+    if (ally.getLife() >= ENERGIE_MAX) return;
+
+    int amount = Math.min(DON, donor.getLife() - ENERGIE_MIN);
+    int canReceive = ENERGIE_MAX - ally.getLife();
+    int actual = Math.min(amount, canReceive);
+
+    if (actual <= 0) return;
+
+    donor.takeDamage(actual);
+    ally.heal(actual);
+}
+
+
+    private void rebuildOccupancyAndValidate() {
+    Arrays.fill(ownerMap, -1);
+    Arrays.fill(particleAt, null);
+
+    for (int team = 0; team < players.length; team++) {
+        for (Particle part : players[team].getParticles()) {
+            int x = part.getX();
+            int y = part.getY();
+
+            if (x < 0 || x >= width || y < 0 || y >= height) {
+                throw new IllegalStateException("Particule hors map: (" + x + "," + y + ")");
+            }
+
+            int idx = y * width + x;
+
+            if (obstacles[idx]) {
+                throw new IllegalStateException("Particule dans un mur: (" + x + "," + y + ")");
+            }
+
+            if (ownerMap[idx] != -1) {
+                throw new IllegalStateException("Deux particules sur la même case: (" + x + "," + y + ")");
+            }
+
+            ownerMap[idx] = team;
+            particleAt[idx] = part;
+        }
+    }
+}
+
+
     
     // --- 3. TICKET 4 : LA BAGARRE (COMBAT) ---
     private void resolveCombat() {
@@ -246,13 +407,14 @@ public class GameModel {
     }
     
     public void update() {
-        gradientCalcul();
-        moveParticles();
-        resolveCombat();
-        
-        // IA Basique pour le joueur Vert (il bouge au hasard pour tester)
-        moveBot();
-    }
+    rebuildOccupancyAndValidate();
+    gradientCalcul();
+    moveParticles();
+    reconcileTeams();  // ✅ après attaques/conversions
+    moveBot();
+}
+
+
     
     private void moveBot() {
         // Le joueur Vert (Index 1) bouge un peu son curseur

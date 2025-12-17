@@ -29,21 +29,24 @@ public class Player {
         this.particles = new ArrayList<>();
     }
 
-    public void spawnSafeParticles(int count, int w, int h, boolean[] obstacles) {
-        Random rng = new Random();
-        int spawned = 0;
-        while (spawned < count) {
-            int px = rng.nextInt(w);
-            int py = rng.nextInt(h);
-            int idx = py * w + px;
+    public void spawnSafeParticles(int count, int w, int h, boolean[] obstacles, boolean[] occGlobal) {
+    Random rng = new Random();
+    int spawned = 0;
 
-            if (!obstacles[idx]) {
-                // CORRECTION : On passe l'ID du joueur au constructeur
-                particles.add(new Particle(px, py, this.id));
-                spawned++;
-            }
-        }
+    while (spawned < count) {
+        int px = rng.nextInt(w);
+        int py = rng.nextInt(h);
+        int idx = py * w + px;
+
+        if (obstacles[idx]) continue;
+        if (occGlobal[idx]) continue; // ✅ évite doublons
+
+        occGlobal[idx] = true;
+        particles.add(new Particle(px, py, this.id));
+        spawned++;
     }
+}
+
     
     // Pour ajouter une particule qu'on vient de voler à l'ennemi
     public void addParticle(Particle p) {
