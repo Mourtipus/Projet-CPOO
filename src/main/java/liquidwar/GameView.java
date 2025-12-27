@@ -32,7 +32,6 @@ public class GameView {
         int colorWall = 0xFFFF8000;
         int colorBlack = 0xFF000000;
 
-        // 1. Fond (Murs)
         for (int i = 0; i < rawPixels.length; i++) {
             if (model.isObstacle(i % width, i / width)) {
                 rawPixels[i] = colorWall;
@@ -41,13 +40,13 @@ public class GameView {
             }
         }
 
-        // 2. Particules de TOUS les joueurs
         for (Player p : model.getAllPlayers()) {
             int pColor = p.getColorInt();
             
             for (Particle part : p.getParticles()) {
                 int px = part.getX();
                 int py = part.getY();
+                // Vérif limites
                 if (px >= 0 && px < width && py >= 0 && py < height) {
                     rawPixels[py * width + px] = pColor;
                 }
@@ -57,7 +56,7 @@ public class GameView {
         pixelWriter.setPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), rawPixels, 0, width);
         gc.drawImage(bufferImage, 0, 0);
         
-        // 3. Dessiner les curseurs de tous les joueurs
+     
         for (Player p : model.getAllPlayers()) {
             drawCursor(p);
         }
@@ -66,7 +65,7 @@ public class GameView {
     private void drawCursor(Player p) {
         int cx = p.getCursorX();
         int cy = p.getCursorY();
-        gc.setStroke(p.getColor()); // Couleur du joueur
+        gc.setStroke(p.getColor()); 
         gc.setLineWidth(2);
         gc.strokeLine(cx - 10, cy, cx + 10, cy);
         gc.strokeLine(cx, cy - 10, cx, cy + 10);

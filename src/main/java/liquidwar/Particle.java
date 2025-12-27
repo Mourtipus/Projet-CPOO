@@ -4,18 +4,16 @@ public class Particle {
     private int x;
     private int y;
     
-    // NOUVEAU : Gestion de la vie et de l'équipe
     private int life;
     private final int maxLife = 100;
     
-    // ID du joueur propriétaire (pour vérifier les changements de camp)
     private int playerId; 
 
     public Particle(int x, int y, int playerId) {
         this.x = x;
         this.y = y;
         this.playerId = playerId;
-        this.life = maxLife; // Pleine vie au début
+        this.life = maxLife; 
     }
 
     public void takeDamage(int amount) {
@@ -32,10 +30,9 @@ public class Particle {
     
     public void convertTo(int newPlayerId) {
         this.playerId = newPlayerId;
-        this.life = maxLife / 2; // On respawn avec la moitié de la vie
+        this.life = maxLife / 2; 
     }
 
-    // --- Getters / Setters ---
     public int getX() { return x; }   
     public int getY() { return y; }
     public void setX(int x) { this.x = x; }
