@@ -43,7 +43,7 @@ public class GameModel {
         generateMap();
         
         for (Player p : players) {
-            p.spawnSafeParticles(200, width, height, obstacles);
+            p.spawnSafeParticles(10, width, height, obstacles);
         }
     }
 
