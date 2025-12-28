@@ -5,57 +5,46 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
-
 public class GameModel {
     private final int width;
     private final int height;
     
     private final boolean[] obstacles;
     private final int[][] distances; 
-
     
-    // Carte pour détecter qui occupe quelle case (pour la bagarre)
     private final int[] ownerMap; 
-    // Quelle particule exacte est sur quelle case ?
     private final Particle[] particleAt;
 
     private final int seed;
-   public static final int ENERGIE_MIN = 20;  // Seuil pour mourir/être converti
-    public static final int ENERGIE_MAX = 100; // Plafond (on ne peut pas avoir plus)
-    public static final int VOL = 10;          // Dégâts d'une attaque
-    public static final int DON = 5;
+    
+    public static final int ENERGIE_MIN = 20;  
+    public static final int ENERGIE_MAX = 100; 
+    public static final int VOL = 10;          
+    public static final int DON = 5;           // Montant du transfert (T-011)
 
-    // Tableau de joueurs
     private final Player[] players;
-   
-
 
     public GameModel(int width, int height) {
         this.width = width;
         this.height = height;
         this.obstacles = new boolean[width * height];
+        this.distances = new int[2][width * height]; 
+        
         this.ownerMap = new int[width * height];
         this.particleAt = new Particle[width * height];
-
         
-        // On initialise 2 joueurs
         this.players = new Player[2];
-        this.players[0] = new Player(0, 0xFFFF0000, width/4, height/2);      // Rouge
-        this.players[1] = new Player(1, 0xFF00FF00, (width/4)*3, height/2);  // Vert Lime
-        
-        // On prépare les tableaux de distances pour chaque joueur
-        this.distances = new int[players.length][width * height];
+        this.players[0] = new Player(0, 0xFFFF0000, width/4, height/2);      
+        this.players[1] = new Player(1, 0xFF00FF00, (width/4)*3, height/2);  
         
         this.seed = new Random().nextInt();
         
-        generateMap();
+        generateMap(); 
         
-        // Spawn des armées (2000 chacun)
         boolean[] occGlobal = new boolean[width * height];
-for (Player p : players) {
-    p.spawnSafeParticles(2000, width, height, obstacles, occGlobal);
-}
-
+        for (Player p : players) {
+            p.spawnSafeParticles(2000, width, height, obstacles, occGlobal);
+        }
     }
 
     private void generateMap() {
@@ -72,61 +61,41 @@ for (Player p : players) {
             }
         }
         addBorders();
-        // On nettoie autour des deux curseurs
         for (Player p : players) clearAreaAroundCursor(p);
     }
-
+    
     public long calculerEnergieTotale() {
         long total = 0;
         for (Player p : players) {
-            for (Particle part : p.getParticles()) {
-                total += part.getLife();
-            }
+            for (Particle part : p.getParticles()) total += part.getLife();
         }
         return total;
     }
 
     public void update() {
-        // 1. On remplit la carte pour savoir où sont les gens (Sécurité)
         rebuildOccupancyAndValidate();
-        
-        // 2. Calcul du gradient (T-007) via la classe externe
         gradientCalcul();
-        
-        // 3. Logique Mouvement + Combat (T-004 + T-010)
         mettreAJourParticules();
-        
-        // 4. Gestion des morts et conversions (T-010 suite)
         reconcileTeams(); 
         moveBot();
     }
 
-    // --- 1. CALCUL DES GRADIENTS ---
-   private void gradientCalcul() {
+    private void gradientCalcul() {
         for (int i = 0; i < players.length; i++) {
             Player p = players[i];
-            
-            
             this.distances[i] = CalculGradient.calculer(
-                width, 
-                height, 
-                obstacles, 
-                p.getCursorX(), 
-                p.getCursorY()
+                width, height, obstacles, p.getCursorX(), p.getCursorY()
             );
         }
     }
 
-
     private void mettreAJourParticules() {
-        // Phase 1 : CALCUL (Lecture seule, sans modification de la carte)
         calculerIntentions();
-
-        // Phase 2 : RÉSOLUTION (Écriture et déplacements effectifs)
         resoudreDeplacements();
     }
     
-   private void calculerIntentions() {
+    // --- CŒUR DU SYSTÈME (T-004 + T-010 + T-011) ---
+    private void calculerIntentions() {
         final int[] dx = {0, 0, -1, 1, -1, 1, -1, 1};
         final int[] dy = {-1, 1, 0, 0, -1, -1, 1, 1};
 
@@ -135,7 +104,7 @@ for (Player p : players) {
             Player joueur = players[idJoueur];
 
             for (Particle p : joueur.getParticles()) {
-                p.setProchainePosition(-1); // Par défaut: on reste
+                p.setProchainePosition(-1); 
 
                 int x = p.getX();
                 int y = p.getY();
@@ -144,10 +113,33 @@ for (Player p : players) {
                 int distActuelle = gradient[idx];
                 if (distActuelle == 0 || distActuelle == Integer.MAX_VALUE) continue;
 
-                int bestIdx = -1;
+                // 1. D'abord, on cherche le gradient MINIMUM parmi les voisins (Direction Principale)
                 int minGrad = Integer.MAX_VALUE;
+                for (int k = 0; k < 8; k++) {
+                    int nx = x + dx[k];
+                    int ny = y + dy[k];
+                    if (nx >= 0 && nx < width && ny >= 0 && ny < height && !obstacles[ny * width + nx]) {
+                        minGrad = Math.min(minGrad, gradient[ny * width + nx]);
+                    }
+                }
                 
-                // On cherche la meilleure case (Mouvement OU Attaque)
+                if (minGrad == Integer.MAX_VALUE) continue; // Bloqué
+
+                // 2. On classe les voisins selon les priorités du sujet
+                // Priorité 1 : Principale Libre
+                // Priorité 2 : Bonne Libre
+                // Priorité 3 : Acceptable Libre
+                // Priorité 4 : Principale Ennemi (Attaque)
+                // Priorité 5 : Bonne Ennemi (Attaque)
+                // Priorité 6 : Principale Ami (Transfert T-011)
+                
+                int cand1 = -1; 
+                int cand2 = -1; int distCand2 = Integer.MAX_VALUE;
+                int cand3 = -1;
+                int cand4 = -1;
+                int cand5 = -1;
+                int cand6 = -1;
+
                 for (int k = 0; k < 8; k++) {
                     int nx = x + dx[k];
                     int ny = y + dy[k];
@@ -156,34 +148,48 @@ for (Player p : players) {
                     int nIdx = ny * width + nx;
                     if (obstacles[nIdx]) continue;
                     
-                    int distVoisin = gradient[nIdx];
+                    int g = gradient[nIdx];
+                    int occ = ownerMap[nIdx];
                     
-                    // Logique T-010 COMBAT :
-                    // On regarde qui est sur la case voisine
-                    int occupantId = ownerMap[nIdx];
-                    boolean estEnnemi = (occupantId != -1 && occupantId != idJoueur);
-                    boolean estVide = (occupantId == -1);
+                    boolean estVide = (occ == -1);
+                    boolean estEnnemi = (occ != -1 && occ != idJoueur);
+                    boolean estAmi = (occ == idJoueur);
                     
-                    // On veut aller vers le gradient le plus faible
-                    // Si c'est vide -> Mouvement
-                    // Si c'est ennemi -> Attaque (C'est aussi une intention valide !)
+                    boolean isPrincipal = (g == minGrad);
+                    boolean isBon = (g < distActuelle);
+                    boolean isAcceptable = (g == distActuelle);
+
+                    // Prio 1
+                    if (isPrincipal && estVide && cand1 == -1) cand1 = nIdx;
                     
-                    if (estVide || estEnnemi) {
-                         // On privilégie la descente du gradient
-                         if (distVoisin < minGrad) {
-                             minGrad = distVoisin;
-                             bestIdx = nIdx;
-                         }
-                         // Si égalité de gradient, on peut favoriser l'attaque (optionnel)
-                         else if (distVoisin == minGrad && estEnnemi) {
-                             bestIdx = nIdx;
-                         }
+                    // Prio 2 (on prend le meilleur des bons)
+                    if (isBon && estVide) {
+                        if (g < distCand2) { distCand2 = g; cand2 = nIdx; }
                     }
+                    
+                    // Prio 3
+                    if (isAcceptable && estVide && cand3 == -1) cand3 = nIdx;
+                    
+                    // Prio 4
+                    if (isPrincipal && estEnnemi && cand4 == -1) cand4 = nIdx;
+                    
+                    // Prio 5
+                    if (isBon && estEnnemi && cand5 == -1) cand5 = nIdx;
+                    
+                    // Prio 6 (Transfert T-011)
+                    if (isPrincipal && estAmi && cand6 == -1) cand6 = nIdx;
                 }
                 
-                if (bestIdx != -1) {
-                    p.setProchainePosition(bestIdx);
-                }
+                // Sélection finale (Cascade)
+                int best = -1;
+                if (cand1 != -1) best = cand1;
+                else if (cand2 != -1) best = cand2;
+                else if (cand3 != -1) best = cand3;
+                else if (cand4 != -1) best = cand4;
+                else if (cand5 != -1) best = cand5;
+                else if (cand6 != -1) best = cand6; // On vise un ami !
+                
+                if (best != -1) p.setProchainePosition(best);
             }
         }
     }
@@ -196,37 +202,48 @@ for (Player p : players) {
                 
                 int occupantCible = ownerMap[cible];
                 
-                // CAS 1 : La case est vide -> DÉPLACEMENT (T-004)
+                // CAS 1 : La case est vide -> DÉPLACEMENT
                 if (occupantCible == -1) {
-                    // Libérer l'ancienne
                     int oldIdx = p.getY() * width + p.getX();
                     ownerMap[oldIdx] = -1;
                     particleAt[oldIdx] = null;
                     
-                    // Occuper la nouvelle
                     ownerMap[cible] = joueur.getId();
                     particleAt[cible] = p;
                     
                     p.setX(cible % width);
                     p.setY(cible / width);
                 }
-                // CAS 2 : La case est occupée par un ennemi -> ATTAQUE (T-010)
+                // CAS 2 : La case est occupée par un ennemi -> ATTAQUE
                 else if (occupantCible != joueur.getId()) {
                     Particle ennemi = particleAt[cible];
                     if (ennemi != null) {
-                        // On vole de l'énergie (T-009 règles)
                         int vol = Math.min(VOL, ennemi.getLife());
                         ennemi.takeDamage(vol);
                         p.heal(vol);
-                        // On ne bouge pas, on reste sur notre case pour taper
                     }
                 }
-                // CAS 3 : Occupée par un ami -> TRANSFERT (T-011, à faire plus tard)
+                // CAS 3 : Occupée par un ami -> TRANSFERT (T-011)
+                else if (occupantCible == joueur.getId()) {
+                    Particle ami = particleAt[cible];
+                    // Règles de transfert :
+                    // 1. Je dois avoir du rab (> MIN)
+                    // 2. Il doit avoir de la place (< MAX)
+                    if (ami != null && p.getLife() > ENERGIE_MIN && ami.getLife() < ENERGIE_MAX) {
+                        int dispo = p.getLife() - ENERGIE_MIN;
+                        int besoin = ENERGIE_MAX - ami.getLife();
+                        int transfert = Math.min(DON, Math.min(dispo, besoin));
+                        
+                        if (transfert > 0) {
+                            p.takeDamage(transfert);
+                            ami.heal(transfert);
+                        }
+                    }
+                }
             }
         }
     }
 
-    // Gestion des morts et conversions (T-010)
     private void reconcileTeams() {
         List<Particle> convertis = new ArrayList<>();
         
@@ -238,23 +255,19 @@ for (Player p : players) {
                 Particle part = it.next();
                 
                 if (part.isDead()) {
-                    // 1. Mort et Conversion (Comme ton ami)
                     it.remove(); 
                     int newTeam = (i == 0) ? 1 : 0;
                     part.convertTo(newTeam);
                     convertis.add(part);
                     
-                    // Mise à jour map
                     int idx = part.getY() * width + part.getX();
                     ownerMap[idx] = newTeam;
                 } else {
-                    
                     part.heal(1); 
                 }
             }
         }
         
-        // Réinjection des convertis
         for (Particle p : convertis) {
             players[p.getPlayerId()].addParticle(p);
         }
@@ -278,7 +291,6 @@ for (Player p : players) {
         for (int team = 0; team < players.length; team++) {
             for (Particle part : players[team].getParticles()) {
                 int idx = part.getY() * width + part.getX();
-                // Si collision (ne devrait pas arriver avec T-004), le dernier gagne
                 ownerMap[idx] = team;
                 particleAt[idx] = part;
             }
@@ -298,7 +310,6 @@ for (Player p : players) {
         }
     }
 
-    // Getters / Setters UI
     public int getWidth() { return width; }
     public int getHeight() { return height; }
     public int getCursorX() { return players[0].getCursorX(); }
