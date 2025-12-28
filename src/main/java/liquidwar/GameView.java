@@ -32,22 +32,30 @@ public class GameView {
     public void render() {
         int width = model.getWidth();
         int height = model.getHeight();
+        int colorWall = 0xFFFF8000; // Orange pour les murs
         int colorBlack = 0xFF000000;
 
-        // 1. Fond (Plus de mur : tout en noir)
+        // 1. Fond (Murs vs Vide)
         for (int i = 0; i < rawPixels.length; i++) {
-            rawPixels[i] = colorBlack;
+            if (model.isObstacle(i % width, i / width)) {
+                rawPixels[i] = colorWall;
+            } else {
+                rawPixels[i] = colorBlack;
+            }
         }
 
         // 2. Particules de TOUS les joueurs
         for (Player p : model.getAllPlayers()) {
-            int pColor = p.getColorInt();
+            int baseColor = p.getColorInt(); 
             
             for (Particle part : p.getParticles()) {
                 int px = part.getX();
                 int py = part.getY();
+                
                 if (px >= 0 && px < width && py >= 0 && py < height) {
-                    rawPixels[py * width + px] = pColor;
+                    // --- T-013 : APPLICATION DE LA LUMINOSITÉ ---
+                    int finalColor = applyLighting(baseColor, part.getLife());
+                    rawPixels[py * width + px] = finalColor;
                 }
             }
         }
@@ -60,90 +68,65 @@ public class GameView {
             drawCursor(p);
         }
 
-        // 4. Ticket 12 : Affichage du HUD (Barre de score)
+        // --- T-012 : AFFICHAGE DU SCORE ---
         drawHUD();
 
-        // 5. Ticket 14 : Vérification et affichage de la victoire
+        // --- T-014 : ÉCRAN DE VICTOIRE ---
         checkAndDrawVictory();
     }
 
-    /**
-     * Dessine l'interface de score en haut de l'écran.
-     */
     private void drawHUD() {
         Player[] players = model.getAllPlayers();
-        if (players.length < 2) return;
-
-        int count0 = players[0].getParticles().size();
-        int count1 = players[1].getParticles().size();
-        int total = count0 + count1;
-
+        int c0 = players[0].getParticles().size();
+        int c1 = players[1].getParticles().size();
+        int total = c0 + c1;
         if (total == 0) return;
 
-        double viewWidth = canvas.getWidth();
-        double hudHeight = 30;
-        
-        // Calcul du ratio pour la barre
-        double ratio0 = (double) count0 / total;
+        double w = canvas.getWidth();
+        double hudH = 30;
+        double ratio = (double) c0 / total;
 
-        // Dessin du fond de la barre (Joueur Vert)
+        // Barre de fond (Joueur 1)
         gc.setFill(players[1].getColor().darker());
-        gc.fillRect(0, 0, viewWidth, hudHeight);
+        gc.fillRect(0, 0, w, hudH);
 
-        // Dessin de la partie Joueur Rouge
+        // Barre de premier plan (Joueur 0)
         gc.setFill(players[0].getColor().darker());
-        gc.fillRect(0, 0, viewWidth * ratio0, hudHeight);
+        gc.fillRect(0, 0, w * ratio, hudH);
 
-        // Ajout d'une bordure fine sous le HUD
-        gc.setStroke(Color.WHITE);
-        gc.setLineWidth(1);
-        gc.strokeLine(0, hudHeight, viewWidth, hudHeight);
-
-        // Affichage des textes de score
+        // Texte
         gc.setFill(Color.WHITE);
         gc.setFont(Font.font("Arial", FontWeight.BOLD, 14));
         gc.setTextAlign(TextAlignment.LEFT);
-        
-        // Score Rouge (à gauche)
-        gc.fillText("ROUGE: " + count0, 15, 20);
-        
-        // Score Vert (à droite)
-        String greenText = "VERT: " + count1;
-        gc.fillText(greenText, viewWidth - 100, 20);
+        gc.fillText("ROUGE: " + c0, 15, 20);
+        gc.setTextAlign(TextAlignment.RIGHT);
+        gc.fillText("VERT: " + c1, w - 15, 20);
     }
 
-    /**
-     * Ticket 14 : Affiche un message de victoire si un joueur n'a plus de particules.
-     */
     private void checkAndDrawVictory() {
         Player[] players = model.getAllPlayers();
-        if (players.length < 2) return;
+        int c0 = players[0].getParticles().size();
+        int c1 = players[1].getParticles().size();
 
-        int count0 = players[0].getParticles().size();
-        int count1 = players[1].getParticles().size();
-
-        // Si l'un des deux compteurs tombe à zéro, la partie est finie
-        if (count0 == 0 || count1 == 0) {
-            String winnerName = (count0 > 0) ? "ROUGE" : "VERT";
-            Color winnerColor = (count0 > 0) ? players[0].getColor() : players[1].getColor();
-
+        if (c0 == 0 || c1 == 0) {
+            String winner = (c0 > 0) ? "ROUGE" : "VERT";
+            Color winColor = (c0 > 0) ? players[0].getColor() : players[1].getColor();
             double w = canvas.getWidth();
             double h = canvas.getHeight();
 
-            // Overlay semi-transparent
+            // Overlay
             gc.setFill(Color.rgb(0, 0, 0, 0.7));
             gc.fillRect(0, 0, w, h);
 
-            // Texte de Victoire
-            gc.setFill(winnerColor);
-            gc.setFont(Font.font("Arial", FontWeight.BOLD, 40));
+            // Message
             gc.setTextAlign(TextAlignment.CENTER);
-            gc.fillText("VICTOIRE " + winnerName + " !", w / 2, h / 2 - 20);
-
-            // Sous-titre
+            gc.setFill(winColor);
+            gc.setFont(Font.font("Arial", FontWeight.BOLD, 40));
+            gc.fillText("VICTOIRE " + winner + " !", w / 2, h / 2);
+            
             gc.setFill(Color.WHITE);
-            gc.setFont(Font.font("Arial", FontWeight.NORMAL, 18));
-            gc.fillText("Toutes les particules ont été converties.", w / 2, h / 2 + 30);
+            gc.setFont(Font.font("Arial", 16));
+            gc.fillText("Toutes les particules adverses ont été converties.", w / 2, h / 2 + 40);
         }
     }
 
@@ -154,5 +137,22 @@ public class GameView {
         gc.setLineWidth(2);
         gc.strokeLine(cx - 10, cy, cx + 10, cy);
         gc.strokeLine(cx, cy - 10, cx, cy + 10);
+    }
+
+    private int applyLighting(int color, int life) {
+        if (life >= GameModel.ENERGIE_MAX) return color;
+        double ratio = (double) life / GameModel.ENERGIE_MAX;
+        double brightness = 0.2 + (0.8 * ratio);
+        
+        int a = (color >> 24) & 0xFF;
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        
+        r = (int)(r * brightness);
+        g = (int)(g * brightness);
+        b = (int)(b * brightness);
+        
+        return (a << 24) | (r << 16) | (g << 8) | b;
     }
 }
