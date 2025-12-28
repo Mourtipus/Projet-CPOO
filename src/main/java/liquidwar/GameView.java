@@ -66,9 +66,16 @@ public class GameView {
     private void drawCursor(Player p) {
         int cx = p.getCursorX();
         int cy = p.getCursorY();
-        gc.setStroke(p.getColor()); // Couleur du joueur
+        gc.setStroke(intToColor(p.getColorInt())); // Couleur du joueur
         gc.setLineWidth(2);
         gc.strokeLine(cx - 10, cy, cx + 10, cy);
         gc.strokeLine(cx, cy - 10, cx, cy + 10);
+    }
+
+    private Color intToColor(int argb) { //pour passer des données en int a une vrai couleur (on passe plus par javafx)
+        int r = (argb >> 16) & 0xFF;
+        int g = (argb >> 8) & 0xFF;
+        int b = argb & 0xFF;
+        return Color.rgb(r, g, b);
     }
 }

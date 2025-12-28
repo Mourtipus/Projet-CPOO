@@ -7,6 +7,7 @@ public class Particle {
     // NOUVEAU : Gestion de la vie et de l'équipe
     private int life;
     private final int maxLife = 100;
+    private int prochainePosition = -1; //Stocke l'index de la case visée (-1 si on ne bouge pas)
     
     // ID du joueur propriétaire (pour vérifier les changements de camp)
     private int playerId; 
@@ -43,4 +44,12 @@ public class Particle {
     
     public int getPlayerId() { return playerId; }
     public int getLife() { return life; }
+    
+    public void setProchainePosition(int index) {
+        this.prochainePosition = index;
+    }
+
+    public int getProchainePosition() {
+        return this.prochainePosition;
+    }
 }

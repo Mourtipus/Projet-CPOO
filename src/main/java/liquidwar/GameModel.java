@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
-import javafx.scene.paint.Color;
+
 
 public class GameModel {
     private final int width;
@@ -45,9 +45,9 @@ private static final int DON = 5;    // transfert
         // On initialise 2 joueurs
         this.players = new Player[2];
         // Joueur 1 (Rouge) à gauche
-        this.players[0] = new Player(0, Color.RED, width/4, height/2);
+        this.players[0] = new Player(0, 0xFFFF0000, width/4, height/2);
         // Joueur 2 (Vert) à droite
-        this.players[1] = new Player(1, Color.LIME, (width/4)*3, height/2);
+        this.players[1] = new Player(1, 0xFF00FF00, (width/4)*3, height/2);
         
         // On prépare les tableaux de distances pour chaque joueur
         this.distances = new int[players.length][width * height];
@@ -82,181 +82,169 @@ for (Player p : players) {
         for (Player p : players) clearAreaAroundCursor(p);
     }
     
-    // --- 1. CALCUL DES GRADIENTS (Pour chaque joueur) ---
-    private void gradientCalcul() {
-        // Pour chaque joueur, on calcule son propre gradient
+
+    // --- 1. CALCUL DES GRADIENTS ---
+   private void gradientCalcul() {
         for (int i = 0; i < players.length; i++) {
-            computeGradientForPlayer(i);
+            Player p = players[i];
+            
+            
+            this.distances[i] = CalculGradient.calculer(
+                width, 
+                height, 
+                obstacles, 
+                p.getCursorX(), 
+                p.getCursorY()
+            );
         }
     }
-    
-    private void computeGradientForPlayer(int playerIndex) {
-        int[] playerDistances = distances[playerIndex];
-        Arrays.fill(playerDistances, Integer.MAX_VALUE);
-        
-        Player p = players[playerIndex];
-        int cursorIdx = p.getCursorY() * width + p.getCursorX();
-        
-        if (obstacles[cursorIdx]) return;
 
-        playerDistances[cursorIdx] = 0;
-        
-        int[] queue = new int[width * height];
-        int tail = 0;
-        int tete = 0;
-        
-        queue[tail++] = cursorIdx;
-        
-        int[] dx = {0, 0, -1, 1, -1, 1, -1, 1};
-        int[] dy = {-1, 1, 0, 0, -1, -1, 1, 1};
-        int[] cost = {10, 10, 10, 10, 14, 14, 14, 14};
 
-        while(tete != tail){
-            int current = queue[tete++];
-            int cDistances = playerDistances[current];
-            int cx = current % width;
-            int cy = current / width;
+    private void mettreAJourParticules() {
+        // Phase 1 : CALCUL (Lecture seule, sans modification de la carte)
+        calculerIntentions();
 
-            for (int k = 0; k < 8; k++) { 
-                int nx = cx + dx[k];
-                int ny = cy + dy[k];
-
-                if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
-                    int neighborIdx = ny * width + nx;
-                    int newDist = cDistances + cost[k];
-
-                    if (!obstacles[neighborIdx] && playerDistances[neighborIdx] > newDist) {
-                        playerDistances[neighborIdx] = newDist;
-                        queue[tail++] = neighborIdx;
-                    }
-                }
-            }
-        }
+        // Phase 2 : RÉSOLUTION (Écriture et déplacements effectifs)
+        resoudreDeplacements();
     }
     
-    // --- 2. DÉPLACEMENT (Tout le monde bouge) ---
-    private void moveParticles() {
-    final int[] dx = {0, 0, -1, 1, -1, 1, -1, 1};
-    final int[] dy = {-1, 1, 0, 0, -1, -1, 1, 1};
+   private void calculerIntentions() {
+        // Directions (N, S, O, E...)
+        final int[] dx = {0, 0, -1, 1, -1, 1, -1, 1};
+        final int[] dy = {-1, 1, 0, 0, -1, -1, 1, 1};
 
-    for (int team = 0; team < players.length; team++) {
-        int[] grad = distances[team];
+        for (int idJoueur = 0; idJoueur < players.length; idJoueur++) {
+            // Récupère le gradient de l'équipe
+            int[] gradient = distances[idJoueur];
+            Player joueur = players[idJoueur];
 
-        for (Particle me : players[team].getParticles()) {
-            int x = me.getX();
-            int y = me.getY();
-            int here = y * width + x;
+            for (Particle p : joueur.getParticles()) {
+                // Par défaut, on reste sur place (-1)
+                p.setProchainePosition(-1);
 
-            int current = grad[here];
-            if (current == 0 || current == Integer.MAX_VALUE) continue;
+                int x = p.getX();
+                int y = p.getY();
+                int indexActuel = y * width + x;
 
-            // 1) distance minimale parmi les voisins (définit les "directions principales")
-            int minNeighbor = Integer.MAX_VALUE;
-            for (int k = 0; k < 8; k++) {
-                int nx = x + dx[k], ny = y + dy[k];
-                if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
-                int nIdx = ny * width + nx;
-                if (obstacles[nIdx]) continue;
-                minNeighbor = Math.min(minNeighbor, grad[nIdx]);
-            }
-            if (minNeighbor == Integer.MAX_VALUE) continue;
+                // Si on est déjà sur la cible (distance 0) ou zone invalide
+                int distActuelle = gradient[indexActuel];
+                if (distActuelle == 0 || distActuelle == Integer.MAX_VALUE) continue;
 
-            // Candidats
-            int principalFreeIdx = -1;
-            int goodFreeIdx = -1;
-            int goodFreeDist = Integer.MAX_VALUE;
-            int acceptableFreeIdx = -1;
-
-            int principalEnemyIdx = -1;
-            int goodEnemyIdx = -1;
-            int principalAllyIdx = -1;
-
-            for (int k = 0; k < 8; k++) {
-                int nx = x + dx[k], ny = y + dy[k];
-                if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
-
-                int nIdx = ny * width + nx;
-                if (obstacles[nIdx]) continue;
-
-                int dist = grad[nIdx];
-                int occ = ownerMap[nIdx]; // -1 vide, sinon team
-
-                boolean principal = (dist == minNeighbor);
-                boolean good = (dist < current);
-                boolean acceptable = (dist == current);
-
-                // 1) principal libre
-                if (principal && occ == -1 && principalFreeIdx == -1) {
-                    principalFreeIdx = nIdx;
-                }
-
-                // 2) bonne direction libre (on prend la meilleure dist)
-                if (good && occ == -1) {
-                    if (dist < goodFreeDist) {
-                        goodFreeDist = dist;
-                        goodFreeIdx = nIdx;
+                // 1. Trouver la meilleure distance parmi les voisins (Direction Principale)
+                int minVoisin = Integer.MAX_VALUE;
+                for (int k = 0; k < 8; k++) {
+                    int nx = x + dx[k]; 
+                    int ny = y + dy[k];
+                    if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+                        int nIdx = ny * width + nx;
+                        if (!obstacles[nIdx]) {
+                            minVoisin = Math.min(minVoisin, gradient[nIdx]);
+                        }
                     }
                 }
 
-                // 3) acceptable libre (première trouvée)
-                if (acceptable && occ == -1 && acceptableFreeIdx == -1) {
-                    acceptableFreeIdx = nIdx;
-                }
+                // Si bloqué, on arrête
+                if (minVoisin == Integer.MAX_VALUE) continue;
 
-                // 4) principal occupé par ennemi
-                if (principal && occ != -1 && occ != team && principalEnemyIdx == -1) {
-                    principalEnemyIdx = nIdx;
-                }
+                // 2. Chercher une case libre selon les règles de priorité (1..3 du sujet)
+                int meilleurCandidat = -1;
+                
+                // On cherche dans l'ordre de priorité : Principal > Bon > Acceptable
+                // Pour simplifier, on scanne les voisins et on garde le meilleur "type" trouvé
+                
+                // Type 1 : Principal Libre (Le Graal)
+                // Type 2 : Bon Libre (On se rapproche)
+                // Type 3 : Acceptable Libre (On ne s'éloigne pas)
+                
+                int typeMeilleur = 4; // 4 = rien trouvé
+                int distMeilleurBon = Integer.MAX_VALUE;
 
-                // 5) bonne direction occupée par ennemi
-                if (good && occ != -1 && occ != team && goodEnemyIdx == -1) {
-                    goodEnemyIdx = nIdx;
-                }
+                for (int k = 0; k < 8; k++) {
+                    int nx = x + dx[k];
+                    int ny = y + dy[k];
+                    if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+                    
+                    int indexVoisin = ny * width + nx;
+                    if (obstacles[indexVoisin]) continue;
 
-                // 6) principal occupé par allié
-                if (principal && occ == team && principalAllyIdx == -1) {
-                    principalAllyIdx = nIdx;
-                }
-            }
+                    int distVoisin = gradient[indexVoisin];
+                    
+                    // Vérifier si la case est occupée
+                    // (Note: ownerMap est valide car personne n'a encore bougé à cette frame)
+                    boolean occupe = (ownerMap[indexVoisin] != -1);
 
-            // appliquer règles 1..7
-            if (principalFreeIdx != -1) {
-                moveTo(team, me, here, principalFreeIdx);
-                continue;
-            }
-            if (goodFreeIdx != -1) {
-                moveTo(team, me, here, goodFreeIdx);
-                continue;
-            }
-            if (acceptableFreeIdx != -1) {
-                moveTo(team, me, here, acceptableFreeIdx);
-                continue;
-            }
-            if (principalEnemyIdx != -1) {
-                attack(team, me, principalEnemyIdx);
-                continue;
-            }
-            if (goodEnemyIdx != -1) {
-                attack(team, me, goodEnemyIdx);
-                continue;
-            }
-            if (principalAllyIdx != -1) {
-                transferEnergy(me, principalAllyIdx);
+                    // TODO T-010 : Ici on pourra vérifier si c'est un ennemi pour attaquer
+
+                    if (!occupe) {
+                        // Cas 1 : Direction Principale
+                        if (distVoisin == minVoisin) {
+                            // On a trouvé un voisin principal libre -> Priorité absolue
+                            meilleurCandidat = indexVoisin;
+                            typeMeilleur = 1;
+                            break; // On ne trouvera pas mieux, on sort de la boucle voisins
+                        }
+
+                        // Cas 2 : Bonne direction (plus petit que ma position actuelle)
+                        if (typeMeilleur > 2 && distVoisin < distActuelle) {
+                            // On prend celui qui a la plus petite distance
+                            if (distVoisin < distMeilleurBon) {
+                                meilleurCandidat = indexVoisin;
+                                typeMeilleur = 2;
+                                distMeilleurBon = distVoisin;
+                            }
+                        }
+
+                        // Cas 3 : Direction Acceptable (égale à ma position)
+                        if (typeMeilleur > 3 && distVoisin == distActuelle) {
+                            meilleurCandidat = indexVoisin;
+                            typeMeilleur = 3;
+                        }
+                    }
+                }
+                
+                // On enregistre l'intention
+                if (meilleurCandidat != -1) {
+                    p.setProchainePosition(meilleurCandidat);
+                }
             }
         }
     }
-}
 
-private void moveTo(int team, Particle me, int fromIdx, int toIdx) {
-    ownerMap[fromIdx] = -1;
-    particleAt[fromIdx] = null;
+    private void resoudreDeplacements() {
+        // On applique les mouvements.
+        // Règle de résolution simple (Premier arrivé, premier servi)
+        // Comme on parcourt séquentiellement, si A veut aller en X, il y va.
+        // Si B voulait aussi aller en X, il verra que X est maintenant occupé par A.
+        
+        for (Player joueur : players) {
+            for (Particle p : joueur.getParticles()) {
+                int cible = p.getProchainePosition();
+                
+                // Si pas de mouvement prévu
+                if (cible == -1) continue;
+                
+                // Vérification finale : est-ce que la place est TOUJOURS libre ?
+                // (Car une autre particule a pu la prendre juste avant dans cette boucle)
+                if (ownerMap[cible] == -1) {
+                    // 1. On libère l'ancienne case
+                    int anciennePos = p.getY() * width + p.getX();
+                    ownerMap[anciennePos] = -1;
+                    particleAt[anciennePos] = null;
+                    
+                    // 2. On occupe la nouvelle
+                    ownerMap[cible] = joueur.getId();
+                    particleAt[cible] = p;
+                    
+                    // 3. On met à jour la particule
+                    p.setX(cible % width);
+                    p.setY(cible / width);
+                }
+                // Sinon : Collision (quelqu'un a pris la place), on ne bouge pas.
+            }
+        }
+    }
 
-    ownerMap[toIdx] = team;
-    particleAt[toIdx] = me;
 
-    me.setX(toIdx % width);
-    me.setY(toIdx / width);
-}
 
 private void attack(int attackerTeam, Particle attacker, int targetIdx) {
     Particle target = particleAt[targetIdx];
@@ -409,7 +397,7 @@ private void transferEnergy(Particle donor, int allyIdx) {
     public void update() {
     rebuildOccupancyAndValidate();
     gradientCalcul();
-    moveParticles();
+    mettreAJourParticules();
     reconcileTeams();  // ✅ après attaques/conversions
     moveBot();
 }

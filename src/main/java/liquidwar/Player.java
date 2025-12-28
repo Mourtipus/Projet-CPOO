@@ -7,7 +7,7 @@ import java.util.Random;
 
 public class Player {
     private final int id;
-    private final Color color;
+    
     private final int colorInt;
     
     private int cursorX;
@@ -15,17 +15,11 @@ public class Player {
     
     private final List<Particle> particles;
 
-    public Player(int id, Color color, int startX, int startY) {
+    public Player(int id, int colorHex, int startX, int startY) {
         this.id = id;
-        this.color = color;
+        this.colorInt = colorHex; // Exemple : 0xFFFF0000 pour rouge
         this.cursorX = startX;
         this.cursorY = startY;
-        
-        int r = (int) (color.getRed() * 255);
-        int g = (int) (color.getGreen() * 255);
-        int b = (int) (color.getBlue() * 255);
-        this.colorInt = (255 << 24) | (r << 16) | (g << 8) | b;
-
         this.particles = new ArrayList<>();
     }
 
@@ -44,6 +38,7 @@ public class Player {
         occGlobal[idx] = true;
         particles.add(new Particle(px, py, this.id));
         spawned++;
+        
     }
 }
 
@@ -61,7 +56,6 @@ public class Player {
     public int getId() { return id; }
     public int getCursorX() { return cursorX; }
     public int getCursorY() { return cursorY; }
-    public Color getColor() { return color; }
     public int getColorInt() { return colorInt; }
     public List<Particle> getParticles() { return particles; }
 }
