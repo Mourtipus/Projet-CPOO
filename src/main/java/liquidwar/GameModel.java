@@ -23,10 +23,10 @@ public class GameModel {
     private final int[] ownerMap; 
 
     private final int seed;
-    private static final int ENERGIE_MIN = 20;
-private static final int ENERGIE_MAX = 100;
-private static final int VOL = 10;   // attaque
-private static final int DON = 5;    // transfert
+   public static final int ENERGIE_MIN = 20;  // Seuil pour mourir/être converti
+    public static final int ENERGIE_MAX = 100; // Plafond (on ne peut pas avoir plus)
+    public static final int VOL = 10;          // Dégâts d'une attaque
+    public static final int DON = 5;
 
     // NOUVEAU : Tableau de joueurs
     private final Player[] players;
@@ -81,7 +81,16 @@ for (Player p : players) {
         // On nettoie autour des deux curseurs
         for (Player p : players) clearAreaAroundCursor(p);
     }
-    
+
+    public long calculerEnergieTotale() {
+        long total = 0;
+        for (Player p : players) {
+            for (Particle part : p.getParticles()) {
+                total += part.getLife();
+            }
+        }
+        return total;
+    }
 
     // --- 1. CALCUL DES GRADIENTS ---
    private void gradientCalcul() {
@@ -399,6 +408,7 @@ private void transferEnergy(Particle donor, int allyIdx) {
     gradientCalcul();
     mettreAJourParticules();
     reconcileTeams();  // ✅ après attaques/conversions
+    System.out.println("Énergie Totale du monde : " + calculerEnergieTotale());
     moveBot();
 }
 

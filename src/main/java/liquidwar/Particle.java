@@ -4,9 +4,9 @@ public class Particle {
     private int x;
     private int y;
     
-    // NOUVEAU : Gestion de la vie et de l'équipe
+    
     private int life;
-    private final int maxLife = 100;
+    
     private int prochainePosition = -1; //Stocke l'index de la case visée (-1 si on ne bouge pas)
     
     // ID du joueur propriétaire (pour vérifier les changements de camp)
@@ -16,15 +16,22 @@ public class Particle {
         this.x = x;
         this.y = y;
         this.playerId = playerId;
-        this.life = maxLife; // Pleine vie au début
+        this.life = GameModel.ENERGIE_MAX;// Pleine vie au début
     }
 
-    public void takeDamage(int amount) {
+   public void takeDamage(int amount) {
         this.life -= amount;
+        if (this.life < 0) {
+            this.life = 0; // Pas d'énergie négative
+        }
     }
     
-    public void heal(int amount) {
-        this.life = Math.min(maxLife, this.life + amount);
+   public void heal(int amount) {
+        this.life += amount;
+        // On ne dépasse jamais le MAX officiel
+        if (this.life > GameModel.ENERGIE_MAX) {
+            this.life = GameModel.ENERGIE_MAX;
+        }
     }
     
     public boolean isDead() {
@@ -33,7 +40,8 @@ public class Particle {
     
     public void convertTo(int newPlayerId) {
         this.playerId = newPlayerId;
-        this.life = maxLife / 2; // On respawn avec la moitié de la vie
+        // Règle classique Liquid War : quand on change de camp, on revient à 50%
+        this.life = GameModel.ENERGIE_MAX / 2;
     }
 
     // --- Getters / Setters ---
