@@ -17,6 +17,7 @@ public class GameView {
     private final WritableImage bufferImage;
     private final PixelWriter pixelWriter;
     private final int[] rawPixels; 
+    private boolean debugMode = false;
 
     public GameView(GameModel model) {
         this.model = model;
@@ -29,7 +30,11 @@ public class GameView {
 
     public Canvas getCanvas() { return canvas; }
 
-    public void render() {
+    public void toggleDebug() {
+        this.debugMode = !this.debugMode;
+    }
+
+    public void render(double fps) {
         int width = model.getWidth();
         int height = model.getHeight();
         int colorWall = 0xFFFF8000; // Orange pour les murs
@@ -67,12 +72,33 @@ public class GameView {
         for (Player p : model.getAllPlayers()) {
             drawCursor(p);
         }
+        
+        if (debugMode) {
+            drawDebugInfo(fps);
+        }
 
         // --- T-012 : AFFICHAGE DU SCORE ---
         drawHUD();
 
         // --- T-014 : ÉCRAN DE VICTOIRE ---
         checkAndDrawVictory();
+    }
+
+    private void drawDebugInfo(double fps) {
+        gc.setFill(Color.WHITE);
+        gc.setFont(new Font("Monospaced", 14));
+        
+        long totalEnergy = model.calculerEnergieTotale();
+        int totalParticles = 0;
+        for(Player p : model.getAllPlayers()) totalParticles += p.getParticles().size();
+        
+        String info = String.format("""
+            FPS: %.1f
+            Particules: %d
+            Énergie Totale: %d
+            """, fps, totalParticles, totalEnergy);
+            
+        gc.fillText(info,100, 60);
     }
 
     private void drawHUD() {
