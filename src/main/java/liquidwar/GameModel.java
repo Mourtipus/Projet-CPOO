@@ -5,6 +5,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import javafx.scene.paint.Color;
+//pour le multithread
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ExecutionException;
 
 public class GameModel {
     private final int width;
@@ -27,6 +31,10 @@ public class GameModel {
     // --- T-014 : ÉTAT DE LA PARTIE ---
     private boolean gameOver = false;
     private int winnerId = -1;
+    private long metricGradient = 0;
+    private long metricIntentions = 0;
+    private long metricDeplacements = 0;
+    private long metricTotalLogic = 0;
 
     public GameModel(int width, int height) {
         this.width = width;
@@ -38,9 +46,12 @@ public class GameModel {
         this.particleAt = new Particle[width * height];
         
         this.players = new Player[2];
-        // Correction : Utilisation de Color pour compatibilité HUD et Player
-        this.players[0] = new Player(0, Color.RED, width/4, height/2);      
-        this.players[1] = new Player(1, Color.LIME, (width/4)*3, height/2);  
+        
+        
+        
+// 0xFFFF0000 = Rouge, 0xFF00FF00 = Vert Lime
+this.players[0] = new Player(0, 0xFFFF0000, width/4, height/2);      
+this.players[1] = new Player(1, 0xFF00FF00, (width/4)*3, height/2);  
         
         this.seed = new Random().nextInt();
         
@@ -69,26 +80,53 @@ public class GameModel {
     }
     
     public long calculerEnergieTotale() {
-        long total = 0;
-        for (Player p : players) {
-            for (Particle part : p.getParticles()) total += part.getLife();
-        }
-        return total;
+        return Arrays.stream(players)
+                     .flatMap(p -> p.getParticles().stream()) // On met toutes les particules dans un seul flux
+                     .mapToLong(Particle::getLife)            // On récupère la vie de chacune
+                     .sum();                                  // On somme le tout
+    }
+    public int compterParticules() {
+        return Arrays.stream(players)
+                     .mapToInt(p -> p.getParticles().size())
+                     .sum();
     }
 
     public void update() {
-        // --- T-014 : ON ARRÊTE TOUT SI C'EST FINI ---
         if (gameOver) return;
 
+        long tStart = System.nanoTime();
+
         rebuildOccupancyAndValidate();
+        
+        // Chrono Gradient
+        long t0 = System.nanoTime();
         gradientCalcul();
-        mettreAJourParticules();
+        long t1 = System.nanoTime();
+        this.metricGradient = t1 - t0;
+        
+        // Chrono Intentions
+        calculerIntentions();
+        long t2 = System.nanoTime();
+        this.metricIntentions = t2 - t1;
+        
+        // Chrono Déplacements + Combat
+        resoudreDeplacements();
+        long t3 = System.nanoTime();
+        this.metricDeplacements = t3 - t2;
+        
         reconcileTeams(); 
         moveBot();
-
-        // On vérifie si quelqu'un a gagné à la fin de l'update
         checkVictoryState();
+        
+        // Chrono Total
+        long tEnd = System.nanoTime();
+        this.metricTotalLogic = tEnd - tStart;
     }
+
+    public double getMsGradient() { return metricGradient / 1_000_000.0; }
+    public double getMsIntentions() { return metricIntentions / 1_000_000.0; }
+    public double getMsDeplacements() { return metricDeplacements / 1_000_000.0; }
+    public double getMsTotal() { return metricTotalLogic / 1_000_000.0; }
 
     private void checkVictoryState() {
         int c0 = players[0].getParticles().size();
@@ -104,13 +142,38 @@ public class GameModel {
     }
 
     private void gradientCalcul() {
-        // Utilise ta classe CalculGradient
+        List<Thread> threads = new ArrayList<>();
+
+        // 1. Lancement des tâches (Slide 124 : Thread.ofVirtual().start())
         for (int i = 0; i < players.length; i++) {
-            Player p = players[i];
-            this.distances[i] = CalculGradient.calculer(
-                width, height, obstacles, p.getCursorX(), p.getCursorY()
-            );
+            final int index = i; // Variable "effectivement finale" pour la lambda
+            Player p = players[index];
+
+            // On crée et démarre immédiatement un thread virtuel
+            Thread t = Thread.ofVirtual().start(() -> {
+                // Chaque thread fait un calcul de gradient
+                this.distances[index] = CalculGradient.calculer(
+                    width, height, obstacles, p.getCursorX(), p.getCursorY()
+                );
+            });
+            
+            threads.add(t);
         }
+
+        // 2. Attente de la fin des calculs (Slide 77 : t.join())
+        // Cela garantit la relation "arrivé-avant" : le thread principal verra les résultats
+        for (Thread t : threads) {
+            try {
+                t.join();
+            } catch (InterruptedException e) {
+                // Gestion propre de l'interruption (Slide 104)
+                // On rétablit le statut interrompu et on quitte
+                Thread.currentThread().interrupt(); 
+                return;
+            }
+        }
+        
+        // Ici, tous les calculs sont finis et visibles.
     }
 
     private void mettreAJourParticules() {
