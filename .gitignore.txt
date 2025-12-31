@@ -1,0 +1,13 @@
+# Gradle
+.gradle/
+build/
+.idea/
+*.iml
+.settings/
+.project
+.classpath
+bin/
+.DS_Store
+Thumbs.db
+*.class
+*.log
