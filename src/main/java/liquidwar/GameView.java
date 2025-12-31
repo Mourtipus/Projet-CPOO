@@ -11,90 +11,61 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.text.TextAlignment;
 
 public class GameView {
-    private final GameModel model;
     private final Canvas canvas;
     private final GraphicsContext gc;
     private final WritableImage bufferImage;
     private final PixelWriter pixelWriter;
     private final int[] rawPixels; 
 
-    public GameView(GameModel model) {
-        this.model = model;
-        this.canvas = new Canvas(model.getWidth(), model.getHeight());
+    public GameView(int width, int height) {
+        this.canvas = new Canvas(width, height);
         this.gc = canvas.getGraphicsContext2D();
-        this.bufferImage = new WritableImage(model.getWidth(), model.getHeight());
+        this.bufferImage = new WritableImage(width, height);
         this.pixelWriter = bufferImage.getPixelWriter();
-        this.rawPixels = new int[model.getWidth() * model.getHeight()];
+        this.rawPixels = new int[width * height];
     }
 
     public Canvas getCanvas() { return canvas; }
 
-    public void render() {
-        int width = model.getWidth();
-        int height = model.getHeight();
-        int colorWall = 0xFFFF8000; // Orange pour les murs
-        int colorBlack = 0xFF000000;
+    public void render(GameState state) {
+        int w = state.width(), h = state.height();
 
-        // 1. Fond (Murs vs Vide)
+        // 1. Fond (Murs Oranges)
         for (int i = 0; i < rawPixels.length; i++) {
-            if (model.isObstacle(i % width, i / width)) {
-                rawPixels[i] = colorWall;
-            } else {
-                rawPixels[i] = colorBlack;
-            }
+            rawPixels[i] = state.obstacles()[i] ? 0xFFFF8000 : 0xFF000000;
         }
 
-        // 2. Particules de TOUS les joueurs
-        for (Player p : model.getAllPlayers()) {
-            int baseColor = p.getColorInt(); 
-            
-            for (Particle part : p.getParticles()) {
-                int px = part.getX();
-                int py = part.getY();
-                
-                if (px >= 0 && px < width && py >= 0 && py < height) {
-                    // --- T-013 : APPLICATION DE LA LUMINOSITÉ ---
-                    int finalColor = applyLighting(baseColor, part.getLife());
-                    rawPixels[py * width + px] = finalColor;
+        // 2. Particules avec Luminosité
+        for (Player p : state.players()) {
+            int baseColor = p.colorInt();
+            for (Particle part : p.particles()) {
+                int idx = part.y() * w + part.x();
+                if (idx >= 0 && idx < rawPixels.length) {
+                    rawPixels[idx] = applyLighting(baseColor, part.life());
                 }
             }
         }
 
-        pixelWriter.setPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), rawPixels, 0, width);
+        pixelWriter.setPixels(0, 0, w, h, PixelFormat.getIntArgbInstance(), rawPixels, 0, w);
         gc.drawImage(bufferImage, 0, 0);
         
-        // 3. Dessiner les curseurs
-        for (Player p : model.getAllPlayers()) {
-            drawCursor(p);
-        }
-
-        // --- T-012 : AFFICHAGE DU SCORE ---
-        drawHUD();
-
-        // --- T-014 : ÉCRAN DE VICTOIRE ---
-        checkAndDrawVictory();
+        // 3. HUD et Viseurs
+        drawHUD(state);
+        for (Player p : state.players()) drawCursor(p);
+        if (state.gameOver()) drawVictory(state);
     }
 
-    private void drawHUD() {
-        Player[] players = model.getAllPlayers();
-        int c0 = players[0].getParticles().size();
-        int c1 = players[1].getParticles().size();
-        int total = c0 + c1;
-        if (total == 0) return;
-
+    private void drawHUD(GameState state) {
+        Player p0 = state.players().get(0), p1 = state.players().get(1);
+        int c0 = p0.particles().size(), c1 = p1.particles().size();
         double w = canvas.getWidth();
-        double hudH = 30;
-        double ratio = (double) c0 / total;
+        double ratio = (double) c0 / (c0 + c1 + 1);
 
-        // Barre de fond (Joueur 1)
-        gc.setFill(players[1].getColor().darker());
-        gc.fillRect(0, 0, w, hudH);
-
-        // Barre de premier plan (Joueur 0)
-        gc.setFill(players[0].getColor().darker());
-        gc.fillRect(0, 0, w * ratio, hudH);
-
-        // Texte
+        gc.setFill(p1.color().darker());
+        gc.fillRect(0, 0, w, 30);
+        gc.setFill(p0.color().darker());
+        gc.fillRect(0, 0, w * ratio, 30);
+        
         gc.setFill(Color.WHITE);
         gc.setFont(Font.font("Arial", FontWeight.BOLD, 14));
         gc.setTextAlign(TextAlignment.LEFT);
@@ -103,56 +74,25 @@ public class GameView {
         gc.fillText("VERT: " + c1, w - 15, 20);
     }
 
-    private void checkAndDrawVictory() {
-        Player[] players = model.getAllPlayers();
-        int c0 = players[0].getParticles().size();
-        int c1 = players[1].getParticles().size();
-
-        if (c0 == 0 || c1 == 0) {
-            String winner = (c0 > 0) ? "ROUGE" : "VERT";
-            Color winColor = (c0 > 0) ? players[0].getColor() : players[1].getColor();
-            double w = canvas.getWidth();
-            double h = canvas.getHeight();
-
-            // Overlay
-            gc.setFill(Color.rgb(0, 0, 0, 0.7));
-            gc.fillRect(0, 0, w, h);
-
-            // Message
-            gc.setTextAlign(TextAlignment.CENTER);
-            gc.setFill(winColor);
-            gc.setFont(Font.font("Arial", FontWeight.BOLD, 40));
-            gc.fillText("VICTOIRE " + winner + " !", w / 2, h / 2);
-            
-            gc.setFill(Color.WHITE);
-            gc.setFont(Font.font("Arial", 16));
-            gc.fillText("Toutes les particules adverses ont été converties.", w / 2, h / 2 + 40);
-        }
+    private void drawVictory(GameState state) {
+        gc.setFill(Color.rgb(0, 0, 0, 0.7));
+        gc.fillRect(0, 0, canvas.getWidth(), canvas.getHeight());
+        gc.setFill(Color.WHITE);
+        gc.setFont(Font.font("Arial", FontWeight.BOLD, 40));
+        gc.setTextAlign(TextAlignment.CENTER);
+        gc.fillText("VICTOIRE JOUEUR " + (state.winnerId() == 0 ? "ROUGE" : "VERT"), canvas.getWidth()/2, canvas.getHeight()/2);
     }
 
     private void drawCursor(Player p) {
-        int cx = p.getCursorX();
-        int cy = p.getCursorY();
-        gc.setStroke(p.getColor()); 
+        gc.setStroke(p.color());
         gc.setLineWidth(2);
-        gc.strokeLine(cx - 10, cy, cx + 10, cy);
-        gc.strokeLine(cx, cy - 10, cx, cy + 10);
+        gc.strokeLine(p.cursorX()-10, p.cursorY(), p.cursorX()+10, p.cursorY());
+        gc.strokeLine(p.cursorX(), p.cursorY()-10, p.cursorX(), p.cursorY()+10);
     }
 
     private int applyLighting(int color, int life) {
-        if (life >= GameModel.ENERGIE_MAX) return color;
-        double ratio = (double) life / GameModel.ENERGIE_MAX;
-        double brightness = 0.2 + (0.8 * ratio);
-        
-        int a = (color >> 24) & 0xFF;
-        int r = (color >> 16) & 0xFF;
-        int g = (color >> 8) & 0xFF;
-        int b = color & 0xFF;
-        
-        r = (int)(r * brightness);
-        g = (int)(g * brightness);
-        b = (int)(b * brightness);
-        
-        return (a << 24) | (r << 16) | (g << 8) | b;
+        double b = 0.3 + (0.7 * ((double)life / 100.0));
+        int a = (color >> 24) & 0xFF, r = (int)(((color >> 16) & 0xFF) * b), g = (int)(((color >> 8) & 0xFF) * b), bl = (int)((color & 0xFF) * b);
+        return (a << 24) | (r << 16) | (g << 8) | bl;
     }
 }
