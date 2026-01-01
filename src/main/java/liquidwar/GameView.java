@@ -30,12 +30,9 @@ public class GameView {
     public void render(GameState state) {
         int w = state.width(), h = state.height();
 
-        // 1. Fond (Murs Oranges)
         for (int i = 0; i < rawPixels.length; i++) {
             rawPixels[i] = state.obstacles()[i] ? 0xFFFF8000 : 0xFF000000;
         }
-
-        // 2. Particules avec Luminosité
         for (Player p : state.players()) {
             int baseColor = p.colorInt();
             for (Particle part : p.particles()) {
@@ -48,8 +45,6 @@ public class GameView {
 
         pixelWriter.setPixels(0, 0, w, h, PixelFormat.getIntArgbInstance(), rawPixels, 0, w);
         gc.drawImage(bufferImage, 0, 0);
-        
-        // 3. HUD et Viseurs
         drawHUD(state);
         for (Player p : state.players()) drawCursor(p);
         if (state.gameOver()) drawVictory(state);

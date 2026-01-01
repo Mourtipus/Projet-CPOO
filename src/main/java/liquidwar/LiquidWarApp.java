@@ -1,42 +1,62 @@
 package liquidwar;
 
-import javafx.animation.AnimationTimer;
 import javafx.application.Application;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.layout.StackPane;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 
-public class LiquidWarApp {
-    public static void main(String[] args) {
-        Application.launch(LiquidWarLogic.class, args);
+public class LiquidWarApp extends Application {
+
+    private int screenWidth;
+    private int screenHeight;
+    private Stage primaryStage;
+    private StackPane root;
+
+    @Override
+    public void start(Stage stage) {
+        this.primaryStage = stage;
+        
+        Rectangle2D bounds = Screen.getPrimary().getBounds();
+        this.screenWidth = (int) bounds.getWidth();
+        this.screenHeight = (int) bounds.getHeight();
+
+        this.root = new StackPane();
+        Scene mainScene = new Scene(root, screenWidth, screenHeight);
+
+        stage.setTitle("Liquid War");
+        stage.setScene(mainScene);
+        
+        stage.setFullScreen(true);
+        stage.setFullScreenExitHint(""); 
+
+        showMenu();
+        stage.show();
     }
 
-    public static class LiquidWarLogic extends Application {
-        private static final int WIDTH = 1400;
-        private static final int HEIGHT = 700;
-        private GameModel model;
-        private GameView view;
+    public void showMenu() {
+        Menu menu = new Menu(this, screenWidth, screenHeight);
+        root.getChildren().setAll(menu.getRoot());
+    }
 
-        @Override
-        public void start(Stage stage) {
-            model = new GameModel(WIDTH, HEIGHT);
-            view = new GameView(WIDTH, HEIGHT);
-            
-            view.getCanvas().setOnMouseMoved(e -> model.setCursor((int)e.getX(), (int)e.getY()));
-            view.getCanvas().setOnMouseDragged(e -> model.setCursor((int)e.getX(), (int)e.getY()));
-            
-            StackPane root = new StackPane(view.getCanvas());
-            stage.setScene(new Scene(root, WIDTH, HEIGHT));
-            stage.setTitle("Liquid War - Ticket 16 IMMUTABLE Snapshot");
-            stage.show();
-            
-            new AnimationTimer() {
-                @Override
-                public void handle(long now) {
-                    model.update();
-                    view.render(model.getCurrentState());
-                }
-            }.start();
-        }
+    public void startSoloGame() {
+        GameModel model = new GameModel(screenWidth, screenHeight); 
+        GameView gameView = new GameView(screenWidth, screenHeight);
+        gameView.getCanvas().setOnMouseMoved(e -> model.setCursor(0, (int) e.getX(), (int) e.getY()));
+        gameView.getCanvas().setOnMouseDragged(e -> model.setCursor(0, (int) e.getX(), (int) e.getY()));
+        root.getChildren().setAll(gameView.getCanvas());
+        new javafx.animation.AnimationTimer() {
+            @Override
+            public void handle(long now) {
+                model.update();
+                gameView.render(model.getCurrentState());
+               
+            }
+        }.start();
+    }
+
+    public static void main(String[] args) {
+        launch(args);
     }
 }

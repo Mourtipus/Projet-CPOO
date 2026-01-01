@@ -3,9 +3,6 @@ package liquidwar;
 import javafx.scene.paint.Color;
 import java.util.List;
 
-/**
- * Snapshot immuable d'un joueur.
- */
 public record Player(
     int id,
     Color color,

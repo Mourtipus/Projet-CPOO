@@ -2,8 +2,14 @@ package liquidwar;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicIntegerArray;
+import java.util.stream.Collectors;
 import javafx.scene.paint.Color;
 
+/**
+ * Ticket 18 : Calcul des intentions en parallèle.
+ * Utilise AtomicIntegerArray pour éviter les race conditions sur l'énergie.
+ */
 public class GameModel {
     public static final int ENERGIE_MIN = 20;  
     public static final int ENERGIE_MAX = 100; 
@@ -37,89 +43,68 @@ public class GameModel {
     public void update() {
         stateRef.updateAndGet(this::step);
     }
-
-   
     private GameState step(GameState current) {
         if (current.gameOver()) return current;
 
-        int w = current.width();
-        int h = current.height();
-        
-        int[][] gradients = new int[2][];
-        for (int i = 0; i < 2; i++) {
-            Player p = current.players().get(i);
-            gradients[i] = CalculGradient.calculer(w, h, current.obstacles(), p.cursorX(), p.cursorY());
-        }
-
+        final int w = current.width();
+        final int h = current.height();
+        int[][] gradients = current.players().parallelStream()
+            .map(p -> CalculGradient.calculer(w, h, current.obstacles(), p.cursorX(), p.cursorY()))
+            .toArray(int[][]::new);
         int[] ownerMap = new int[w * h];
         Arrays.fill(ownerMap, -1);
-        Particle[] particleMap = new Particle[w * h];
         for (Player p : current.players()) {
             for (Particle part : p.particles()) {
-                int idx = part.y() * w + part.x();
-                ownerMap[idx] = p.id();
-                particleMap[idx] = part;
+                ownerMap[part.y() * w + part.x()] = p.id();
             }
         }
 
-        int[] energyDeltaMap = new int[w * h];
-
-        List<List<Particle>> nextArmies = new ArrayList<>();
-        nextArmies.add(new ArrayList<>()); nextArmies.add(new ArrayList<>());
+        final AtomicIntegerArray energyDeltaMap = new AtomicIntegerArray(w * h);
 
         final int[] dx = {0, 0, -1, 1, -1, 1, -1, 1};
         final int[] dy = {-1, 1, 0, 0, -1, -1, 1, 1};
 
-        for (Player p : current.players()) {
+        List<Player> nextPlayersStage1 = current.players().stream().map(p -> {
             int idJ = p.id();
             int[] grad = gradients[idJ];
 
-            for (Particle part : p.particles()) {
-                int idx = part.y() * w + part.x();
+            List<Particle> nextParts = p.particles().parallelStream().map(part -> {
+                int x = part.x(), y = part.y();
+                int idx = y * w + x;
                 int currentG = grad[idx];
 
-                if (currentG == 0 || currentG == Integer.MAX_VALUE) {
-                    nextArmies.get(idJ).add(part); 
-                    continue;
-                }
+                if (currentG == 0 || currentG == Integer.MAX_VALUE) return part;
 
                 int minG = Integer.MAX_VALUE;
                 for (int k = 0; k < 8; k++) {
-                    int nx = part.x() + dx[k], ny = part.y() + dy[k];
+                    int nx = x + dx[k], ny = y + dy[k];
                     if (nx >= 0 && nx < w && ny >= 0 && ny < h && !obstacles[ny*w+nx]) {
                         minG = Math.min(minG, grad[ny*w+nx]);
                     }
                 }
 
+                int bestMove = -1, targetIdx = -1, actionType = 0;
                 int cand1=-1, cand2=-1, cand3=-1, cand4=-1, cand5=-1, cand6=-1;
                 int distCand2 = Integer.MAX_VALUE;
 
                 for (int k = 0; k < 8; k++) {
-                    int nx = part.x() + dx[k], ny = part.y() + dy[k];
+                    int nx = x + dx[k], ny = y + dy[k];
                     if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
                     int nIdx = ny * w + nx;
                     if (obstacles[nIdx]) continue;
 
                     int g = grad[nIdx];
                     int occ = ownerMap[nIdx];
-                    boolean isPrincipal = (g == minG);
-                    boolean isBon = (g < currentG);
-                    boolean isAcceptable = (g == currentG);
-
                     if (occ == -1) {
-                        if (isPrincipal && cand1 == -1) cand1 = nIdx;
-                        if (isBon && g < distCand2) { cand2 = nIdx; distCand2 = g; }
-                        if (isAcceptable && cand3 == -1) cand3 = nIdx;
-                    } else if (occ != idJ) { 
-                        if (isPrincipal && cand4 == -1) cand4 = nIdx;
-                        if (isBon && cand5 == -1) cand5 = nIdx;
-                    } else {
-                        if (isPrincipal && cand6 == -1) cand6 = nIdx;
-                    }
+                        if (g == minG && cand1 == -1) cand1 = nIdx;
+                        if (g < currentG && g < distCand2) { cand2 = nIdx; distCand2 = g; }
+                        if (g == currentG && cand3 == -1) cand3 = nIdx;
+                    } else if (occ != idJ) {
+                        if (g == minG && cand4 == -1) cand4 = nIdx;
+                        if (g < currentG && cand5 == -1) cand5 = nIdx;
+                    } else if (g == minG && cand6 == -1) cand6 = nIdx;
                 }
 
-                
-                int bestMove = -1, targetIdx = -1, actionType = 0; // 1: Attaque, 2: Transfert
                 if (cand1 != -1) bestMove = cand1;
                 else if (cand2 != -1) bestMove = cand2;
                 else if (cand3 != -1) bestMove = cand3;
@@ -127,76 +112,68 @@ public class GameModel {
                 else if (cand5 != -1) { targetIdx = cand5; actionType = 1; }
                 else if (cand6 != -1) { targetIdx = cand6; actionType = 2; }
 
-                if (bestMove != -1) {
-                    nextArmies.get(idJ).add(part.withPos(bestMove % w, bestMove / w));
-                } else if (actionType == 1) {
-                    energyDeltaMap[idx] += VOL;
-                    energyDeltaMap[targetIdx] -= VOL;
-                    nextArmies.get(idJ).add(part);
-                } else if (actionType == 2) { 
-                    if (part.life() > ENERGIE_MIN) {
-                        energyDeltaMap[idx] -= DON;
-                        energyDeltaMap[targetIdx] += DON;
-                    }
-                    nextArmies.get(idJ).add(part);
-                } else {
-                    nextArmies.get(idJ).add(part);
+                if (bestMove != -1) return part.withPos(bestMove % w, bestMove / w);
+                
+                if (actionType == 1) { // Attaque
+                    energyDeltaMap.addAndGet(idx, VOL);
+                    energyDeltaMap.addAndGet(targetIdx, -VOL);
+                } else if (actionType == 2 && part.life() > ENERGIE_MIN) { // Transfert
+                    energyDeltaMap.addAndGet(idx, -DON);
+                    energyDeltaMap.addAndGet(targetIdx, DON);
                 }
-            }
-        }
-        List<Particle> conversions = new ArrayList<>();
-        List<Player> nextPlayers = new ArrayList<>();
+                return part;
+            }).collect(Collectors.toList());
 
-        for (int i = 0; i < 2; i++) {
-            List<Particle> alive = new ArrayList<>();
-            for (Particle p : nextArmies.get(i)) {
-                int delta = energyDeltaMap[p.y() * w + p.x()];
-                Particle updated = p.withLife(p.life() + delta + 1);
+            return p.withParticles(nextParts);
+        }).collect(Collectors.toList());
 
-                if (updated.isDead()) {
-                    conversions.add(updated.converted(i == 0 ? 1 : 0));
-                } else {
-                    alive.add(updated);
+     
+        List<Particle> allConversions = Collections.synchronizedList(new ArrayList<>());
+        List<Player> finalPlayers = nextPlayersStage1.parallelStream().map(p -> {
+            List<Particle> resolved = p.particles().parallelStream().map(part -> {
+                int delta = energyDeltaMap.get(part.y() * w + part.x());
+                return part.withLife(part.life() + delta + 1);
+            }).filter(part -> {
+                if (part.isDead()) {
+                    allConversions.add(part.converted(p.id() == 0 ? 1 : 0));
+                    return false;
                 }
-            }
-            nextPlayers.add(current.players().get(i).withParticles(alive));
+                return true;
+            }).collect(Collectors.toList());
+            return p.withParticles(resolved);
+        }).collect(Collectors.toCollection(ArrayList::new));
+
+        for (Particle conv : allConversions) {
+            int tid = conv.playerId();
+            Player target = finalPlayers.get(tid);
+            List<Particle> newList = new ArrayList<>(target.particles());
+            newList.add(conv);
+            finalPlayers.set(tid, target.withParticles(newList));
         }
 
-        // Ajout des convertis
-        for (Particle c : conversions) {
-            int tid = c.playerId();
-            List<Particle> list = new ArrayList<>(nextPlayers.get(tid).particles());
-            list.add(c);
-            nextPlayers.set(tid, nextPlayers.get(tid).withParticles(list));
-        }
+        finalPlayers.set(1, computeBotMove(finalPlayers.get(1), finalPlayers.get(0)));
+        boolean over = finalPlayers.get(0).particles().isEmpty() || finalPlayers.get(1).particles().isEmpty();
+        int winId = over ? (finalPlayers.get(0).particles().isEmpty() ? 1 : 0) : -1;
 
-        nextPlayers.set(1, computeBotMove(nextPlayers.get(1), nextPlayers.get(0)));
-
-        boolean over = nextPlayers.get(0).particles().isEmpty() || nextPlayers.get(1).particles().isEmpty();
-        int winId = over ? (nextPlayers.get(0).particles().isEmpty() ? 1 : 0) : -1;
-
-        return new GameState(w, h, current.obstacles(), nextPlayers, over, winId);
+        return new GameState(w, h, current.obstacles(), finalPlayers, over, winId);
     }
 
     private Player computeBotMove(Player bot, Player human) {
         if (human.particles().isEmpty()) return bot;
         long tx = 0, ty = 0;
-        for (Particle p : human.particles()) { tx += p.x(); ty += p.y(); }
-        int targetX = (int) (tx / human.particles().size());
-        int targetY = (int) (ty / human.particles().size());
-
+        List<Particle> hp = human.particles();
+        for (Particle p : hp) { tx += p.x(); ty += p.y(); }
+        int targetX = (int) (tx / hp.size()), targetY = (int) (ty / hp.size());
         int dx = targetX - bot.cursorX(), dy = targetY - bot.cursorY();
-        int speed = 5;
-        int nx = bot.cursorX() + (int)(Math.signum(dx) * Math.min(speed, Math.abs(dx)));
-        int ny = bot.cursorY() + (int)(Math.signum(dy) * Math.min(speed, Math.abs(dy)));
-
+        int nx = bot.cursorX() + (int)(Math.signum(dx) * Math.min(5, Math.abs(dx)));
+        int ny = bot.cursorY() + (int)(Math.signum(dy) * Math.min(5, Math.abs(dy)));
         if (obstacles[ny * width + nx]) return bot;
         return bot.withCursor(nx, ny);
     }
 
     private void generateInitialMap() {
         Arrays.fill(obstacles, false);
-        double scale = 0.02; double threshold = 0.1; 
+        double scale = 0.02, threshold = 0.1; 
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 if (PerlinNoise.noise(x * scale, y * scale, seed) > threshold) obstacles[y * width + x] = true;
@@ -230,13 +207,11 @@ public class GameModel {
     public void setCursor(int id, int x, int y) {
         stateRef.updateAndGet(curr -> {
             List<Player> list = new ArrayList<>(curr.players());
-            int sx = Math.max(0, Math.min(x, width - 1));
-            int sy = Math.max(0, Math.min(y, height - 1));
+            int sx = Math.max(0, Math.min(x, width - 1)), sy = Math.max(0, Math.min(y, height - 1));
             if (!obstacles[sy * width + sx]) list.set(id, list.get(id).withCursor(sx, sy));
             return new GameState(width, height, obstacles, list, curr.gameOver(), curr.winnerId());
         });
     }
 
-    public void setCursor(int x, int y) { setCursor(0, x, y); }
     public GameState getCurrentState() { return stateRef.get(); }
 }
