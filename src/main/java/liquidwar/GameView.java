@@ -97,19 +97,10 @@ public class GameView {
         String info = String.format("""
             FPS: %.1f
             Particules: %d | Énergie: %d
-            --- BENCHMARK (ms) ---
-            Gradient (Threads): %.2f
-            Intentions (IA):    %.2f
-            Mouvement/Combat:   %.2f
-            Total Logique:      %.2f
-            Total Rendu:        %.2f
+            
             """, 
             fps, totalParticles, totalEnergy,
-            model.getMsGradient(),
-            model.getMsIntentions(),
-            model.getMsDeplacements(),
-            model.getMsTotal(),
-            this.lastRenderTimeMs
+             this.lastRenderTimeMs
         );
             
         // Affichage en bas à gauche pour ne pas gêner le HUD
