@@ -48,9 +48,19 @@ public class GameModel {
         this.players = new Player[2];
         
         // 0xFFFF0000 = Rouge, 0xFF00FF00 = Vert Lime
-        this.players[0] = new Player(0, 0xFFFF0000, width/4, height/2);      
-        this.players[1] = new Player(1, 0xFF00FF00, (width/4)*3, height/2);  
-        this.players[1].setStrategy(new StandardBotStrategy());
+        this.players[0] = new PlayerBuilder()
+                .withId(0)
+                .withColor(0xFFFF0000) // Rouge
+                .atPosition(width / 4, height / 2)
+                .build();
+
+        // Joueur 1 : Vert, Bot Standard
+        this.players[1] = new PlayerBuilder()
+                .withId(1)
+                .withColor(0xFF00FF00) // Vert
+                .atPosition((width / 4) * 3, height / 2)
+                .withStrategy(new StandardBotStrategy()) // On lui greffe son cerveau ici !
+                .build();
         
         this.seed = new Random().nextInt();
         
