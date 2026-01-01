@@ -9,7 +9,7 @@ import javafx.scene.paint.Color;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ExecutionException;
-
+import java.util.Collections;
 public class GameModel {
     private final int width;
     private final int height;
@@ -47,15 +47,15 @@ public class GameModel {
         
         this.players = new Player[2];
         
-        
-        
-// 0xFFFF0000 = Rouge, 0xFF00FF00 = Vert Lime
-this.players[0] = new Player(0, 0xFFFF0000, width/4, height/2);      
-this.players[1] = new Player(1, 0xFF00FF00, (width/4)*3, height/2);  
+        // 0xFFFF0000 = Rouge, 0xFF00FF00 = Vert Lime
+        this.players[0] = new Player(0, 0xFFFF0000, width/4, height/2);      
+        this.players[1] = new Player(1, 0xFF00FF00, (width/4)*3, height/2);  
+        this.players[1].setStrategy(new StandardBotStrategy());
         
         this.seed = new Random().nextInt();
         
         generateMap(); 
+        placerJoueursAleatoirement();
         
         boolean[] occGlobal = new boolean[width * height];
         for (Player p : players) {
@@ -117,6 +117,9 @@ this.players[1] = new Player(1, 0xFF00FF00, (width/4)*3, height/2);
         reconcileTeams(); 
         moveBot();
         checkVictoryState();
+        for (Player p : players) {
+    p.think(this);
+}
         
         // Chrono Total
         long tEnd = System.nanoTime();
@@ -174,6 +177,25 @@ this.players[1] = new Player(1, 0xFF00FF00, (width/4)*3, height/2);
         }
         
         // Ici, tous les calculs sont finis et visibles.
+    }
+
+    private void placerJoueursAleatoirement() {
+        Random rng = new Random();
+        
+        for (Player p : players) {
+            int x, y;
+            int tentatives = 0;
+            
+            // On cherche une case vide
+            do {
+                x = rng.nextInt(width);
+                y = rng.nextInt(height);
+                tentatives++;
+            } while (isObstacle(x, y) && tentatives < 1000);
+            
+            // On valide la position
+            p.setCursor(x, y);
+        }
     }
 
     private void mettreAJourParticules() {
@@ -278,50 +300,60 @@ this.players[1] = new Player(1, 0xFF00FF00, (width/4)*3, height/2);
         }
     }
 
+    // Dans GameModel.java
+
     private void resoudreDeplacements() {
-        for (Player joueur : players) {
-            for (Particle p : joueur.getParticles()) {
-                int cible = p.getProchainePosition();
-                if (cible == -1) continue;
+        // 1. On met tout le monde dans le même sac
+        List<Particle> toutesLesParticules = new ArrayList<>();
+        for (Player p : players) {
+            toutesLesParticules.addAll(p.getParticles());
+        }
+
+        // 2. LA CLÉ DE L'ÉQUITÉ : On mélange l'ordre de passage !
+        // Ainsi, statistiquement, c'est toi qui joueras en premier 50% du temps
+        // et l'IA 50% du temps.
+        java.util.Collections.shuffle(toutesLesParticules);
+
+        // 3. On traite les déplacements
+        for (Particle p : toutesLesParticules) {
+            int cible = p.getProchainePosition();
+            if (cible == -1) continue;
+            
+            int occupantCible = ownerMap[cible];
+            int myId = p.getPlayerId(); // On récupère l'ID via la particule directement
+            
+            // CAS 1 : La case est vide -> DÉPLACEMENT
+            if (occupantCible == -1) {
+                int oldIdx = p.getY() * width + p.getX();
+                ownerMap[oldIdx] = -1;
+                particleAt[oldIdx] = null;
                 
-                int occupantCible = ownerMap[cible];
+                ownerMap[cible] = myId;
+                particleAt[cible] = p;
                 
-                // CAS 1 : La case est vide -> DÉPLACEMENT
-                if (occupantCible == -1) {
-                    int oldIdx = p.getY() * width + p.getX();
-                    ownerMap[oldIdx] = -1;
-                    particleAt[oldIdx] = null;
-                    
-                    ownerMap[cible] = joueur.getId();
-                    particleAt[cible] = p;
-                    
-                    p.setX(cible % width);
-                    p.setY(cible / width);
+                p.setX(cible % width);
+                p.setY(cible / width);
+            }
+            // CAS 2 : La case est occupée par un ennemi -> ATTAQUE
+            else if (occupantCible != myId) {
+                Particle ennemi = particleAt[cible];
+                if (ennemi != null) {
+                    int vol = Math.min(VOL, ennemi.getLife());
+                    ennemi.takeDamage(vol);
+                    p.heal(vol);
                 }
-                // CAS 2 : La case est occupée par un ennemi -> ATTAQUE
-                else if (occupantCible != joueur.getId()) {
-                    Particle ennemi = particleAt[cible];
-                    if (ennemi != null) {
-                        int vol = Math.min(VOL, ennemi.getLife());
-                        ennemi.takeDamage(vol);
-                        p.heal(vol);
-                    }
-                }
-                // CAS 3 : Occupée par un ami -> TRANSFERT (T-011)
-                else if (occupantCible == joueur.getId()) {
-                    Particle ami = particleAt[cible];
-                    // Règles de transfert :
-                    // 1. Je dois avoir du rab (> MIN)
-                    // 2. Il doit avoir de la place (< MAX)
-                    if (ami != null && p.getLife() > ENERGIE_MIN && ami.getLife() < ENERGIE_MAX) {
-                        int dispo = p.getLife() - ENERGIE_MIN;
-                        int besoin = ENERGIE_MAX - ami.getLife();
-                        int transfert = Math.min(DON, Math.min(dispo, besoin));
-                        
-                        if (transfert > 0) {
-                            p.takeDamage(transfert);
-                            ami.heal(transfert);
-                        }
+            }
+            // CAS 3 : Occupée par un ami -> TRANSFERT
+            else if (occupantCible == myId) {
+                Particle ami = particleAt[cible];
+                if (ami != null && p.getLife() > ENERGIE_MIN && ami.getLife() < ENERGIE_MAX) {
+                    int dispo = p.getLife() - ENERGIE_MIN;
+                    int besoin = ENERGIE_MAX - ami.getLife();
+                    int transfert = Math.min(DON, Math.min(dispo, besoin));
+                    
+                    if (transfert > 0) {
+                        p.takeDamage(transfert);
+                        ami.heal(transfert);
                     }
                 }
             }
