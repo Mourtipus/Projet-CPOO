@@ -9,54 +9,81 @@ public class GameModel {
     private final int width;
     private final int height;
     
+    // Données
     private final GameMap map; 
     private final int[][] distances; 
     private final int[] ownerMap; 
     private final Particle[] particleAt;
     private final Player[] players;
 
+    // Système Physique
     private final PhysicsSystem physicsSystem; 
 
+    // Constantes
     public static final int ENERGIE_MIN = 20;  
     public static final int ENERGIE_MAX = 100; 
     public static final int VOL = 10;           
     public static final int DON = 10;          
 
+    // État
     private boolean gameOver = false;
     private int winnerId = -1;
     
-    // On garde juste Gradient et Total pour le debug global, le reste est inutile
+    // Métriques
     private long metricGradient = 0;
     private long metricTotalLogic = 0;
 
-    public GameModel(int width, int height) {
+    /**
+     * Constructeur Ultime : Gère Map Custom ET Nombre de joueurs variable
+     */
+    public GameModel(int width, int height, String mapName, int numPlayers) {
         this.width = width;
         this.height = height;
         
-        this.map = new GameMap(width, height);
-        this.distances = new int[2][width * height]; 
+        // 1. Chargement Map (Ta version)
+        this.map = new GameMap(width, height, mapName);
+        
+        // 2. Initialisation Tableaux
+        this.distances = new int[numPlayers][width * height]; // Important : taille dynamique selon joueurs
         this.ownerMap = new int[width * height];
         this.particleAt = new Particle[width * height];
         
-        
+        // 3. Système Physique
         this.physicsSystem = new PhysicsSystem();
         
-        this.players = new Player[2];
-        this.players[0] = new PlayerBuilder()
-                .withId(0)
-                .withColor(0xFFFF0000)
-                .atPosition(width / 4, height / 2)
-                .build();
-
-        this.players[1] = new PlayerBuilder()
-                .withId(1)
-                .withColor(0xFF00FF00)
-                .atPosition((width / 4) * 3, height / 2)
-                .withStrategy(new StandardBotStrategy())
-                .build();
+        // 4. Configuration des Joueurs (La version de ton ami adaptée)
+        this.players = new Player[numPlayers];
         
+        // Couleurs : Rouge, Vert, Bleu, Jaune
+        int[] colors = {0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFF00}; 
+        int[][] startPos = {
+            {width / 4, height / 4},     // J0: Haut-Gauche
+            {3 * width / 4, 3 * height / 4}, // J1: Bas-Droite
+            {3 * width / 4, height / 4}, // J2: Haut-Droite
+            {width / 4, 3 * height / 4}  // J3: Bas-Gauche
+        };
+
+        for (int i = 0; i < numPlayers; i++) {
+            PlayerBuilder builder = new PlayerBuilder()
+                    .withId(i)
+                    .withColor(colors[i % colors.length])
+                    .atPosition(startPos[i % 4][0], startPos[i % 4][1]);
+            
+            // Logique Bot :
+            // - Si on est 2 joueurs : J1 est un bot (Mode Solo)
+            // - Si on est > 2 joueurs : Tout le monde est humain (Mode Multi Local)
+            if (numPlayers == 2 && i == 1) {  
+                builder.withStrategy(new StandardBotStrategy()); 
+            }
+            
+            this.players[i] = builder.build();
+        }
+        
+        // 5. Spawn
         placerJoueursAleatoirement();
-        initializeParticles(2000);
+        // On réduit un peu les particules si on est 4 pour que ça reste fluide
+        int particlesPerPlayer = (numPlayers > 2) ? 1500 : 2000;
+        initializeParticles(particlesPerPlayer);
     }
 
     public void initializeParticles(int count) {
@@ -74,17 +101,14 @@ public class GameModel {
         rebuildOccupancyAndValidate();
         
         long t0 = System.nanoTime();
-        gradientCalcul();
+        gradientCalcul(); // Utilise tes Virtual Threads
         this.metricGradient = System.nanoTime() - t0;
         
-        // Appel au système unique
-        physicsSystem.update(this); 
+        physicsSystem.update(this); // Utilise ton moteur parallèle
         
         reconcileTeams(); 
         
-        for (Player p : players) {
-            p.think(this);
-        }
+        for (Player p : players) p.think(this);
         
         checkVictoryState();
         
@@ -92,7 +116,7 @@ public class GameModel {
     }
 
     private void gradientCalcul() {
-        List<Thread> threads = new ArrayList<>();
+        var threads = new java.util.ArrayList<Thread>();
         boolean[] obstaclesArray = map.getRawData();
         for (int i = 0; i < players.length; i++) {
             final int index = i;
@@ -108,7 +132,7 @@ public class GameModel {
     }
 
     private void reconcileTeams() {
-        List<Particle> convertis = new ArrayList<>();
+        var convertis = new java.util.ArrayList<Particle>();
         for (int i = 0; i < players.length; i++) {
             Player p = players[i];
             var it = p.getParticles().iterator();
@@ -116,7 +140,9 @@ public class GameModel {
                 Particle part = it.next();
                 if (part.isDead()) {
                     it.remove(); 
-                    int newTeam = (i == 0) ? 1 : 0;
+                    // Logique Multi : On passe à l'équipe suivante (simplifié) ou aléatoire
+                    // Ici : i+1 (cyclique) pour éviter que J0 récupère tout
+                    int newTeam = (i + 1) % players.length;
                     part.convertTo(newTeam);
                     convertis.add(part);
                     ownerMap[part.getY() * width + part.getX()] = newTeam;
@@ -128,6 +154,7 @@ public class GameModel {
         for (Particle p : convertis) players[p.getPlayerId()].addParticle(p);
     }
 
+    // ... (Le reste est identique à ta version propre : rebuildOccupancy, placerJoueurs, checkVictory...) ...
     private void rebuildOccupancyAndValidate() {
         Arrays.fill(ownerMap, -1);
         Arrays.fill(particleAt, null);
@@ -155,13 +182,22 @@ public class GameModel {
     }
 
     private void checkVictoryState() {
-        int c0 = players[0].getParticles().size();
-        int c1 = players[1].getParticles().size();
-        if (c0 == 0) { gameOver = true; winnerId = 1; }
-        else if (c1 == 0) { gameOver = true; winnerId = 0; }
+        int playersAlive = 0;
+        int lastId = -1;
+        for (int i = 0; i < players.length; i++) {
+            if (!players[i].getParticles().isEmpty()) {
+                playersAlive++;
+                lastId = i;
+            }
+        }
+        
+        if (playersAlive <= 1 && compterParticules() > 0) {
+            gameOver = true;
+            winnerId = lastId;
+        }
     }
 
-    // --- ACCESSEURS ---
+    // --- ACCESSEURS (Identiques) ---
     public int[][] getDistances() { return distances; }
     public int[] getOwnerMap() { return ownerMap; }
     public Particle[] getParticleAt() { return particleAt; }
@@ -188,6 +224,10 @@ public class GameModel {
 
     public double getMsGradient() { return metricGradient / 1_000_000.0; }
     public double getMsTotal() { return metricTotalLogic / 1_000_000.0; }
+    // Bouchons pour la vue
+    public double getMsIntentions() { return 0.0; } 
+    public double getMsDeplacements() { return 0.0; }
+    
     public long calculerEnergieTotale() { return Arrays.stream(players).flatMap(p -> p.getParticles().stream()).mapToLong(Particle::getLife).sum(); }
     public int compterParticules() { return Arrays.stream(players).mapToInt(p -> p.getParticles().size()).sum(); }
 }
