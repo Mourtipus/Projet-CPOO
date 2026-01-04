@@ -15,7 +15,7 @@ public class GameMap {
         this.obstacles = new boolean[width * height];
         this.seed = new Random().nextInt();
         
-        generate(); // La map se construit toute seule à la création
+        generate();
     }
 
     private void generate() {
@@ -23,7 +23,6 @@ public class GameMap {
         double scale = 0.02;
         double threshold = 0.1;
         
-        // 1. Perlin Noise
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 double noiseValue = PerlinNoise.noise(x * scale, y * scale, seed);
@@ -33,10 +32,9 @@ public class GameMap {
             }
         }
         
-        // 2. Lissage (Cellular Automata)
+     
         for (int i = 0; i < 4; i++) lisser();
-        
-        // 3. Bordures
+     
         addBorders();
     }
 
@@ -64,14 +62,12 @@ public class GameMap {
         for (int y = 0; y < height; y++) { set(0, y, true); set(width - 1, y, true); }
     }
 
-    // --- ACCESSEURS ---
 
     public boolean isObstacle(int x, int y) {
         if (x < 0 || x >= width || y < 0 || y >= height) return true;
         return obstacles[y * width + x];
     }
     
-    // Pour l'accès rapide via index (optimisation perf)
     public boolean isObstacleUnsafe(int idx) {
         return obstacles[idx];
     }
@@ -84,5 +80,5 @@ public class GameMap {
 
     public int getWidth() { return width; }
     public int getHeight() { return height; }
-    public boolean[] getRawData() { return obstacles; } // Pour le gradient qui a besoin du tableau
+    public boolean[] getRawData() { return obstacles; }
 }

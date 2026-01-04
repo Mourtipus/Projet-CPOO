@@ -10,6 +10,7 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.TextAlignment;
 
+
 public class GameView {
     private final GameModel model;
     private final Canvas canvas;
@@ -19,7 +20,6 @@ public class GameView {
     private final int[] rawPixels; 
     private boolean debugMode = false;
     
-    // Pour mesurer le temps de rendu
     private double lastRenderTimeMs = 0;
 
     public GameView(GameModel model) {
@@ -38,7 +38,6 @@ public class GameView {
     }
 
     public void render(double fps) {
-        // T-019 : Début chrono Rendu
         long startRender = System.nanoTime();
 
         int width = model.getWidth();
@@ -46,14 +45,12 @@ public class GameView {
         int colorWall = 0xFFFF8000; 
         int colorBlack = 0xFF000000;
 
+       
         for (int i = 0; i < rawPixels.length; i++) {
-            if (model.isObstacle(i % width, i / width)) {
-                rawPixels[i] = colorWall;
-            } else {
-                rawPixels[i] = colorBlack;
-            }
+            rawPixels[i] = model.isObstacle(i % width, i / width) ? colorWall : colorBlack;
         }
 
+  
         for (Player p : model.getAllPlayers()) {
             int baseColor = p.getColorInt(); 
             for (Particle part : p.getParticles()) {
@@ -66,97 +63,84 @@ public class GameView {
             }
         }
 
+       
         pixelWriter.setPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), rawPixels, 0, width);
         gc.drawImage(bufferImage, 0, 0);
         
+       
         for (Player p : model.getAllPlayers()) {
             drawCursor(p);
         }
         
-        // T-019 : Fin chrono Rendu
+        drawHUD();
+        checkAndDrawVictory();
+
         long endRender = System.nanoTime();
         this.lastRenderTimeMs = (endRender - startRender) / 1_000_000.0;
 
         if (debugMode) {
             drawDebugInfo(fps);
         }
-
-        drawHUD();
-        checkAndDrawVictory();
     }
 
-    private void drawDebugInfo(double fps) {
-        gc.setFill(Color.WHITE);
-        gc.setFont(new Font("Monospaced", 14));
-        gc.setTextAlign(TextAlignment.LEFT);
-        
-        // Utilisation des nouvelles méthodes Streams du Modèle (T-019)
-        long totalEnergy = model.calculerEnergieTotale();
-        int totalParticles = model.compterParticules();
-        
-        String info = String.format("""
-            FPS: %.1f
-            Particules: %d | Énergie: %d
-            
-            """, 
-            fps, totalParticles, totalEnergy,
-             this.lastRenderTimeMs
-        );
-            
-        // Affichage en bas à gauche pour ne pas gêner le HUD
-        gc.fillText(info, 10, 60);
-    }
-
+  
     private void drawHUD() {
         Player[] players = model.getAllPlayers();
-        // size() est O(1), pas besoin de stream ici pour l'affichage temps réel rapide
-        int c0 = players[0].getParticles().size();
-        int c1 = players[1].getParticles().size();
-        int total = c0 + c1;
-        if (total == 0) return;
+        int totalParticles = model.compterParticules();
+        if (totalParticles == 0) return;
 
-        double w = canvas.getWidth();
-        double hudH = 30;
-        double ratio = (double) c0 / total;
+        double canvasWidth = canvas.getWidth();
+        double hudHeight = 30;
+        double currentX = 0;
 
-        gc.setFill(intToColor(players[1].getColorInt()).darker());
-        gc.fillRect(0, 0, w, hudH);
+        // On dessine un segment par joueur
+        for (Player p : players) {
+            int count = p.getParticles().size();
+            if (count == 0) continue;
 
-        gc.setFill(intToColor(players[0].getColorInt()).darker());
-        gc.fillRect(0, 0, w * ratio, hudH);
+            double segmentWidth = (double) count / totalParticles * canvasWidth;
+            
+            // Couleur sombre du joueur pour la barre
+            gc.setFill(intToColor(p.getColorInt()).darker().darker());
+            gc.fillRect(currentX, 0, segmentWidth, hudHeight);
+            
+            // Affichage du texte par dessus le segment (si assez large)
+            if (segmentWidth > 60) {
+                gc.setFill(Color.WHITE);
+                gc.setFont(Font.font("Arial", FontWeight.BOLD, 12));
+                gc.setTextAlign(TextAlignment.CENTER);
+                gc.fillText("P" + (p.getId() + 1) + ": " + count, currentX + segmentWidth / 2, 20);
+            }
 
-        gc.setFill(Color.WHITE);
-        gc.setFont(Font.font("Arial", FontWeight.BOLD, 14));
-        gc.setTextAlign(TextAlignment.LEFT);
-        gc.fillText("ROUGE: " + c0, 15, 20);
-        gc.setTextAlign(TextAlignment.RIGHT);
-        gc.fillText("VERT: " + c1, w - 15, 20);
+            currentX += segmentWidth;
+        }
     }
 
+  
     private void checkAndDrawVictory() {
-        Player[] players = model.getAllPlayers();
-        int c0 = players[0].getParticles().size();
-        int c1 = players[1].getParticles().size();
+        if (!model.isGameOver()) return;
 
-        if (c0 == 0 || c1 == 0) {
-            String winner = (c0 > 0) ? "ROUGE" : "VERT";
-            int winColorInt = (c0 > 0) ? players[0].getColorInt() : players[1].getColorInt();
-            
-            double w = canvas.getWidth();
-            double h = canvas.getHeight();
+        int winnerId = model.getWinnerId();
+        if (winnerId == -1) return;
 
-            gc.setFill(Color.rgb(0, 0, 0, 0.7));
-            gc.fillRect(0, 0, w, h);
+        Player winner = model.getPlayer(winnerId);
+        double w = canvas.getWidth();
+        double h = canvas.getHeight();
 
-            gc.setTextAlign(TextAlignment.CENTER);
-            gc.setFill(intToColor(winColorInt));
-            gc.setFont(Font.font("Arial", FontWeight.BOLD, 40));
-            gc.fillText("VICTOIRE " + winner + " !", w / 2, h / 2);
-            
-            gc.setFill(Color.WHITE);
-            gc.setFont(Font.font("Arial", 16));
-            gc.fillText("Partie Terminée.", w / 2, h / 2 + 40);
-        }
+        // Overlay de fin de partie
+        gc.setFill(Color.rgb(0, 0, 0, 0.7));
+        gc.fillRect(0, 0, w, h);
+
+        gc.setTextAlign(TextAlignment.CENTER);
+        gc.setFill(intToColor(winner.getColorInt()));
+        gc.setFont(Font.font("Arial", FontWeight.BOLD, 50));
+        
+        String name = "JOUEUR " + (winnerId + 1);
+        gc.fillText("VICTOIRE " + name + " !", w / 2, h / 2);
+        
+        gc.setFill(Color.WHITE);
+        gc.setFont(Font.font("Arial", 16));
+        gc.fillText("Appuyez sur ECHAP pour revenir au menu.", w / 2, h / 2 + 50);
     }
 
     private void drawCursor(Player p) {
@@ -164,14 +148,36 @@ public class GameView {
         int cy = p.getCursorY();
         gc.setStroke(intToColor(p.getColorInt())); 
         gc.setLineWidth(2);
+        
+        // Forme du viseur (Croix + Petit cercle)
         gc.strokeLine(cx - 10, cy, cx + 10, cy);
         gc.strokeLine(cx, cy - 10, cx, cy + 10);
+        gc.strokeOval(cx - 5, cy - 5, 10, 10);
+    }
+
+    private void drawDebugInfo(double fps) {
+        gc.setFill(Color.WHITE);
+        gc.setFont(new Font("Monospaced", 14));
+        gc.setTextAlign(TextAlignment.LEFT);
+        
+        long totalEnergy = model.calculerEnergieTotale();
+        int totalParticles = model.compterParticules();
+        
+        String info = String.format("""
+            FPS: %.1f
+            Particules: %d
+            Énergie Totale: %d
+            Render: %.2f ms
+            """, 
+            fps, totalParticles, totalEnergy, this.lastRenderTimeMs
+        );
+        gc.fillText(info, 10, 60);
     }
 
     private int applyLighting(int color, int life) {
         if (life >= GameModel.ENERGIE_MAX) return color;
         double ratio = (double) life / GameModel.ENERGIE_MAX;
-        double brightness = 0.2 + (0.8 * ratio);
+        double brightness = 0.3 + (0.7 * ratio);
         
         int a = (color >> 24) & 0xFF;
         int r = (color >> 16) & 0xFF;

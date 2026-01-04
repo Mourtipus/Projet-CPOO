@@ -39,7 +39,6 @@ public class Particle {
     
     public void convertTo(int newPlayerId) {
         this.playerId = newPlayerId;
-        // Règle classique Liquid War : quand on change de camp, on revient à 50%
         this.life = GameModel.ENERGIE_MAX / 2;
     }
 

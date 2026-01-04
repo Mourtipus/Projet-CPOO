@@ -12,10 +12,7 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import java.io.InputStream;
 
-/**
- * Interface du menu principal.
- * Permet désormais de lancer le mode Multijoueur Local.
- */
+
 public class Menu {
 
     private final StackPane container;

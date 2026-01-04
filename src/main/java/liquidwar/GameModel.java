@@ -5,9 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
-/**
- * GameModel mis à jour pour supporter le multijoueur local (1 à 4 joueurs).
- */
+
 public class GameModel {
     private final int width;
     private final int height;
@@ -31,11 +29,8 @@ public class GameModel {
     private long metricGradient = 0;
     private long metricTotalLogic = 0;
 
-    /**
-     * Constructeur flexible pour le nombre de joueurs.
-     * @param numPlayers Nombre de joueurs (typiquement 2 pour Solo, jusqu'à 4 pour Multi)
-     */
-    public GameModel(int width, int height, int numPlayers) {
+    
+    public GameModel(int width, int height, int numPlayers, boolean isMultiplayer) {
         this.width = width;
         this.height = height;
         
@@ -47,7 +42,6 @@ public class GameModel {
         
         this.players = new Player[numPlayers];
         
-        // Configuration des couleurs et positions
         int[] colors = {0xFFFF0000, 0xFF00FF00, 0xFF00FFFF, 0xFFFFFF00}; // Rouge, Vert, Cyan, Jaune
         int[][] startPos = {
             {width / 4, height / 4},     // Haut-Gauche
@@ -56,22 +50,22 @@ public class GameModel {
             {width / 4, 3 * height / 4}  // Bas-Gauche
         };
 
-        for (int i = 0; i < numPlayers; i++) {
-            PlayerBuilder builder = new PlayerBuilder()
-                    .withId(i)
-                    .withColor(colors[i % colors.length])
-                    .atPosition(startPos[i % 4][0], startPos[i % 4][1]);
-            
-            // En mode Solo (2 joueurs), le joueur 1 est un Bot par défaut
-            if (i>0) {  
-                builder.withStrategy(new StandardBotStrategy()); 
-            }
-            
-            this.players[i] = builder.build();
+       for (int i = 0; i < numPlayers; i++) {
+        PlayerBuilder builder = new PlayerBuilder()
+                .withId(i)
+                .withColor(colors[i % colors.length])
+                .atPosition(startPos[i % 4][0], startPos[i % 4][1]);
+        
+       
+        if (!isMultiplayer && i == 1) {  
+            builder.withStrategy(new StandardBotStrategy()); 
         }
+
+
+        this.players[i] = builder.build();
+    }
         
         placerJoueursAleatoirement();
-        // On réduit un peu le nombre de particules si on est à 4 pour garder de bonnes perfs
         int particlesPerPlayer = (numPlayers > 2) ? 1500 : 2000;
         initializeParticles(particlesPerPlayer);
     }
@@ -191,7 +185,6 @@ public class GameModel {
         }
     }
 
-    // --- ACCESSEURS ---
     public int[][] getDistances() { return distances; }
     public int[] getOwnerMap() { return ownerMap; }
     public Particle[] getParticleAt() { return particleAt; }

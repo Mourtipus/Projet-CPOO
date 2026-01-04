@@ -16,13 +16,24 @@ java {
         languageVersion = JavaLanguageVersion.of(21)
     }
 }
+
+// Configuration JavaFX
 javafx {
     version = "21.0.1"
     modules = [ 'javafx.controls', 'javafx.graphics' ]
 }
 
-application {
+dependencies {
+    // Dépendances JUnit 5 pour les tests unitaires
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.0'
+}
 
+test {
+    // Indispensable pour que Gradle utilise le moteur JUnit 5 (Jupiter)
+    useJUnitPlatform()
+}
+
+application {
     mainClass = 'liquidwar.LiquidWarApp'
 }
 
@@ -31,7 +42,7 @@ task runGame(type: JavaExec) {
     description = "Lancer Liquid War avec les bons modules"
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'liquidwar.LiquidWarApp'
- 
+    
     doFirst {
         jvmArgs = [
             '--module-path', classpath.asPath,

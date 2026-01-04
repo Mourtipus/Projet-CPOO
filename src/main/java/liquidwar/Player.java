@@ -19,10 +19,10 @@ public class Player {
     private final List<Particle> particles;
     private BotStrategy strategy;
 
-    // Constructeur modifié pour accepter un int (venant de GameModel)
+ 
     public Player(int id, int colorHex, int startX, int startY) {
         this.id = id;
-        this.colorInt = colorHex; // Exemple : 0xFFFF0000 pour rouge
+        this.colorInt = colorHex;
         this.cursorX = startX;
         this.cursorY = startY;
         this.particles = new ArrayList<>();
@@ -44,24 +44,24 @@ public class Player {
         while (spawned < count && attempts < maxAttempts) {
             attempts++;
             
-            // 1. Position relative au curseur (carré de taille radius*2)
+           
             int dx = rng.nextInt(radius * 2 + 1) - radius;
             int dy = rng.nextInt(radius * 2 + 1) - radius;
             
-            // On peut aussi faire un cercle pour faire plus joli (optionnel)
+           
             if (dx*dx + dy*dy > radius*radius) continue;
 
             int px = this.cursorX + dx;
             int py = this.cursorY + dy;
 
-            // 2. Vérifications de sécurité
+          
             if (px < 0 || px >= w || py < 0 || py >= h) continue; // Hors map
             
             int idx = py * w + px;
             if (obstacles[idx]) continue; // Mur
             if (occGlobal[idx]) continue; // Déjà pris
 
-            // 3. Validation
+           
             occGlobal[idx] = true;
             particles.add(new Particle(px, py, this.id));
             spawned++;
