@@ -2,6 +2,7 @@ package liquidwar;
 
 import javafx.animation.AnimationTimer;
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.canvas.Canvas;
@@ -10,24 +11,28 @@ import javafx.scene.layout.StackPane;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import java.util.HashSet;
+import java.util.Random;
 import java.util.Set;
 
+/**
+ * Contrôleur principal gérant le threading réseau et le déterminisme.
+ */
 public class LiquidWarApp extends Application {
     
     public static final int LOGIC_WIDTH = 1400;
     public static final int LOGIC_HEIGHT = 700;
 
-    private int windowWidth;
-    private int windowHeight;
+    private int windowWidth, windowHeight;
     private StackPane rootContainer;
     private Scene mainScene;
     private final Set<KeyCode> pressedKeys = new HashSet<>();
+    private NetworkManager network;
 
     @Override
     public void start(Stage stage) {
-        Rectangle2D visualBounds = Screen.getPrimary().getVisualBounds();
-        this.windowWidth = (int) visualBounds.getWidth();
-        this.windowHeight = (int) visualBounds.getHeight();
+        Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
+        this.windowWidth = (int) bounds.getWidth();
+        this.windowHeight = (int) bounds.getHeight();
 
         this.rootContainer = new StackPane();
         this.mainScene = new Scene(rootContainer, windowWidth, windowHeight);
@@ -35,95 +40,111 @@ public class LiquidWarApp extends Application {
         mainScene.setOnKeyPressed(e -> pressedKeys.add(e.getCode()));
         mainScene.setOnKeyReleased(e -> pressedKeys.remove(e.getCode()));
 
-        stage.setTitle("Liquid War - L3 Project");
+        stage.setTitle("Liquid War - Mode Réseau");
         stage.setScene(mainScene);
         stage.setMaximized(true); 
-        stage.show();
-
         showMenu();
+        stage.show();
     }
 
     public void showMenu() {
+        if (network != null) network.stop();
+        network = null;
         Menu menu = new Menu(this, windowWidth, windowHeight);
         rootContainer.getChildren().setAll(menu.getRoot());
     }
 
-    public void startSoloGame() {
-        runGame(4, false);
+    // --- LOGIQUE RÉSEAU CORRIGÉE ---
+
+    public void startOnlineHost() {
+        network = new NetworkManager();
+        // Correction : On lance dans un Thread pour ne pas figer la fenêtre
+        new Thread(() -> {
+            try {
+                int seed = new Random().nextInt();
+                network.host(); 
+                network.sendInitialSeed(seed);
+                network.startListening();
+                
+                // On revient sur le thread JavaFX pour lancer l'affichage
+                Platform.runLater(() -> runGame(2, true, true, seed));
+            } catch (Exception e) {
+                Platform.runLater(() -> {
+                    System.err.println("Échec création serveur.");
+                    showMenu();
+                });
+            }
+        }).start();
     }
 
-    public void startLocalMultiplayer() {
-        runGame(4, true); 
+    public void startOnlineJoin() {
+        network = new NetworkManager();
+        new Thread(() -> {
+            try {
+                network.connect("localhost");
+                int seed = network.receiveInitialSeed();
+                network.startListening();
+                
+                Platform.runLater(() -> runGame(2, true, false, seed));
+            } catch (Exception e) {
+                Platform.runLater(() -> {
+                    System.err.println("Échec connexion.");
+                    showMenu();
+                });
+            }
+        }).start();
     }
 
-    private void runGame(int numPlayers, boolean isMultiplayer) {
-        GameModel model = new GameModel(LOGIC_WIDTH, LOGIC_HEIGHT, numPlayers, isMultiplayer);
+    public void startSoloGame() { runGame(4, false, false, new Random().nextInt()); }
+    public void startLocalMultiplayer() { runGame(4, true, false, new Random().nextInt()); }
+
+    private void runGame(int numPlayers, boolean isMulti, boolean isHost, int seed) {
+        // Le modèle reçoit la seed pour que les deux instances soient identiques
+        GameModel model = new GameModel(LOGIC_WIDTH, LOGIC_HEIGHT, numPlayers, isMulti, seed);
         GameView gameView = new GameView(model);
         Canvas canvas = gameView.getCanvas();
 
         canvas.setScaleX((double) windowWidth / LOGIC_WIDTH);
         canvas.setScaleY((double) windowHeight / LOGIC_HEIGHT);
-
         rootContainer.getChildren().setAll(canvas);
 
-        canvas.setOnMouseMoved(e -> model.setCursor(0, (int) e.getX(), (int) e.getY()));
-        canvas.setOnMouseDragged(e -> model.setCursor(0, (int) e.getX(), (int) e.getY()));
+        final int localId = (network != null && !isHost) ? 1 : 0;
+        final int remoteId = (localId == 0) ? 1 : 0;
+
+        canvas.setOnMouseMoved(e -> model.setCursor(localId, (int) e.getX(), (int) e.getY()));
+        canvas.setOnMouseDragged(e -> model.setCursor(localId, (int) e.getX(), (int) e.getY()));
 
         new AnimationTimer() {
             private long lastTime = 0;
             @Override
             public void handle(long now) {
                 if (lastTime == 0) { lastTime = now; return; }
-                if (!rootContainer.getChildren().contains(canvas)) {
-                    this.stop();
-                    return;
-                }
-                double fps = 1_000_000_000.0 / (now - lastTime);
-                lastTime = now;
+                if (!rootContainer.getChildren().contains(canvas)) { this.stop(); return; }
 
-                // On n'active les touches clavier que si on est en mode multijoueur
-                if (isMultiplayer) {
-                    updateKeyboardPlayers(model, numPlayers);
-                } else if (pressedKeys.contains(KeyCode.ESCAPE)) {
-                    showMenu();
+                if (network != null) {
+                    network.sendCursor(model.getPlayer(localId).getCursorX(), model.getPlayer(localId).getCursorY());
+                    model.setCursor(remoteId, network.remoteX, network.remoteY);
                 }
+
+                if (isMulti && network == null) updateKeyboardPlayers(model, numPlayers);
+                if (pressedKeys.contains(KeyCode.ESCAPE)) showMenu();
 
                 model.update();
-                gameView.render(fps);
+                gameView.render(1_000_000_000.0 / (now - lastTime));
+                lastTime = now;
             }
         }.start();
     }
 
-    private void updateKeyboardPlayers(GameModel model, int numPlayers) {
-        int speed = 6;
-        if (numPlayers >= 2) {
+    private void updateKeyboardPlayers(GameModel model, int n) {
+        int s = 6;
+        if (n >= 2) {
             int nx = model.getPlayer(1).getCursorX(), ny = model.getPlayer(1).getCursorY();
-            if (pressedKeys.contains(KeyCode.UP)) ny -= speed;
-            if (pressedKeys.contains(KeyCode.DOWN)) ny += speed;
-            if (pressedKeys.contains(KeyCode.LEFT)) nx -= speed;
-            if (pressedKeys.contains(KeyCode.RIGHT)) nx += speed;
+            if (pressedKeys.contains(KeyCode.UP)) ny -= s; if (pressedKeys.contains(KeyCode.DOWN)) ny += s;
+            if (pressedKeys.contains(KeyCode.LEFT)) nx -= s; if (pressedKeys.contains(KeyCode.RIGHT)) nx += s;
             model.setCursor(1, nx, ny);
         }
-        if (numPlayers >= 3) {
-            int nx = model.getPlayer(2).getCursorX(), ny = model.getPlayer(2).getCursorY();
-            if (pressedKeys.contains(KeyCode.Z) || pressedKeys.contains(KeyCode.W)) ny -= speed;
-            if (pressedKeys.contains(KeyCode.S)) ny += speed;
-            if (pressedKeys.contains(KeyCode.Q) || pressedKeys.contains(KeyCode.A)) nx -= speed;
-            if (pressedKeys.contains(KeyCode.D)) nx += speed;
-            model.setCursor(2, nx, ny);
-        }
-        if (numPlayers >= 4) {
-            int nx = model.getPlayer(3).getCursorX(), ny = model.getPlayer(3).getCursorY();
-            if (pressedKeys.contains(KeyCode.I)) ny -= speed;
-            if (pressedKeys.contains(KeyCode.K)) ny += speed;
-            if (pressedKeys.contains(KeyCode.J)) nx -= speed;
-            if (pressedKeys.contains(KeyCode.L)) nx += speed;
-            model.setCursor(3, nx, ny);
-        }
-        if (pressedKeys.contains(KeyCode.ESCAPE)) showMenu();
     }
 
-    public static void main(String[] args) {
-        launch(args);
-    }
+    public static void main(String[] args) { launch(args); }
 }

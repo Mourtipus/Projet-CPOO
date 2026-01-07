@@ -9,12 +9,12 @@ public class GameMap {
     private final boolean[] obstacles;
     private final int seed;
 
-    public GameMap(int width, int height) {
+    // Constructeur avec seed pour le mode réseau
+    public GameMap(int width, int height, int seed) {
         this.width = width;
         this.height = height;
+        this.seed = seed;
         this.obstacles = new boolean[width * height];
-        this.seed = new Random().nextInt();
-        
         generate();
     }
 
@@ -25,6 +25,7 @@ public class GameMap {
         
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
+                // Utilisation de la seed pour Perlin
                 double noiseValue = PerlinNoise.noise(x * scale, y * scale, seed);
                 if (noiseValue > threshold) {
                     set(x, y, true);
@@ -32,9 +33,7 @@ public class GameMap {
             }
         }
         
-     
         for (int i = 0; i < 4; i++) lisser();
-     
         addBorders();
     }
 
@@ -62,16 +61,11 @@ public class GameMap {
         for (int y = 0; y < height; y++) { set(0, y, true); set(width - 1, y, true); }
     }
 
-
     public boolean isObstacle(int x, int y) {
         if (x < 0 || x >= width || y < 0 || y >= height) return true;
         return obstacles[y * width + x];
     }
     
-    public boolean isObstacleUnsafe(int idx) {
-        return obstacles[idx];
-    }
-
     public void set(int x, int y, boolean val) {
         if (x >= 0 && x < width && y >= 0 && y < height) {
             obstacles[y * width + x] = val;
