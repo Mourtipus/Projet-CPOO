@@ -138,28 +138,36 @@ public class GameView {
 
     private void drawHUD() {
         Player[] players = model.getAllPlayers();
-        int c0 = players[0].getParticles().size();
-        int c1 = players[1].getParticles().size();
-        int total = c0 + c1;
-        if (total == 0) return;
+        int totalParticles = model.compterParticules();
+        if (totalParticles == 0) return;
 
-        double w = canvas.getWidth();
-        double hudH = 30;
-        double ratio = (double) c0 / total;
+        double canvasWidth = canvas.getWidth();
+        double hudHeight = 30;
+        double currentX = 0;
 
-        gc.setFill(intToColor(players[1].getColorInt()).darker());
-        gc.fillRect(0, 0, w, hudH);
+        // On dessine un segment par joueur
+        for (Player p : players) {
+            int count = p.getParticles().size();
+            if (count == 0) continue;
 
-        gc.setFill(intToColor(players[0].getColorInt()).darker());
-        gc.fillRect(0, 0, w * ratio, hudH);
+            double segmentWidth = (double) count / totalParticles * canvasWidth;
+            
+            // Couleur sombre du joueur pour la barre
+            gc.setFill(intToColor(p.getColorInt()).darker().darker());
+            gc.fillRect(currentX, 0, segmentWidth, hudHeight);
+            
+            // Affichage du texte par dessus le segment (si assez large)
+            if (segmentWidth > 60) {
+                gc.setFill(Color.WHITE);
+                gc.setFont(Font.font("Arial", FontWeight.BOLD, 12));
+                gc.setTextAlign(TextAlignment.CENTER);
+                gc.fillText("P" + (p.getId() + 1) + ": " + count, currentX + segmentWidth / 2, 20);
+            }
 
-        gc.setFill(Color.WHITE);
-        gc.setFont(Font.font("Arial", FontWeight.BOLD, 14));
-        gc.setTextAlign(TextAlignment.LEFT);
-        gc.fillText("ROUGE: " + c0, 15, 20);
-        gc.setTextAlign(TextAlignment.RIGHT);
-        gc.fillText("VERT: " + c1, w - 15, 20);
+            currentX += segmentWidth;
+        }
     }
+
 
     private void checkAndDrawVictory() {
         Player[] players = model.getAllPlayers();
