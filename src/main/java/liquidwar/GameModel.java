@@ -5,6 +5,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
+/**
+ * GameModel : Version fusionnée pour le support réseau et le choix de map.
+ * Utilise une graine (seed) pour garantir le déterminisme entre les instances.
+ */
 public class GameModel {
     private final int width, height;
     private final GameMap map; 
@@ -18,11 +22,14 @@ public class GameModel {
     private boolean gameOver = false;
     private int winnerId = -1;
 
-    // CONSTRUCTEUR FUSIONNÉ : mapName (Toi) + isMulti/seed (Lui)
+    /**
+     * CONSTRUCTEUR FUSIONNÉ : mapName pour le choix de carte + isMulti/seed pour le réseau.
+     */
     public GameModel(int width, int height, String mapName, int numPlayers, boolean isMulti, int seed) {
-        this.width = width; this.height = height;
+        this.width = width; 
+        this.height = height;
         
-        // On passe le nom de la map ET la seed
+        // On passe le nom de la map ET la seed pour une génération identique
         this.map = new GameMap(width, height, mapName, seed);
         
         this.distances = new int[numPlayers][width * height]; 
@@ -31,16 +38,29 @@ public class GameModel {
         this.physicsSystem = new PhysicsSystem();
         this.players = new Player[numPlayers];
         
-        // Random partagé pour les particules (CRUCIAL POUR RÉSEAU)
+        // Random partagé pour les particules (CRUCIAL POUR LE RÉSEAU)
         Random rng = new Random(seed);
         
         int[] colors = {0xFFFF0000, 0xFF00FF00, 0xFF00FFFF, 0xFFFFFF00};
-        int[][] starts = {{width/4, height/4}, {3*width/4, 3*height/4}, {3*width/4, height/4}, {width/4, 3*height/4}};
+        int[][] starts = {
+            {width / 4, height / 4}, 
+            {3 * width / 4, 3 * height / 4}, 
+            {3 * width / 4, height / 4}, 
+            {width / 4, 3 * height / 4}
+        };
 
         for (int i = 0; i < numPlayers; i++) {
-            this.players[i] = new Player(i, colors[i % 4], starts[i % 4][0], starts[i % 4][1]);
+            // Utilisation du PlayerBuilder pour créer les instances de Player
+            this.players[i] = new PlayerBuilder()
+                    .withId(i)
+                    .withColor(colors[i % 4])
+                    .atPosition(starts[i % 4][0], starts[i % 4][1])
+                    .build();
+            
             // Bot seulement si PAS multi et pas joueur 0
-            if (!isMulti && i > 0) players[i].setStrategy(new StandardBotStrategy());
+            if (!isMulti && i > 0) {
+                players[i].setStrategy(new StandardBotStrategy());
+            }
         }
         
         boolean[] occ = new boolean[width * height];
@@ -50,26 +70,32 @@ public class GameModel {
         }
     }
 
-    // ... (Le reste est standard, copie juste update/calculs) ...
     public void update() {
         if (gameOver) return;
         rebuildOccupancy();
         gradientCalcul();
         physicsSystem.update(this); 
         reconcileTeams(); 
-        for (Player p : players) p.think(this);
+        for (Player p : players) {
+            p.think(this);
+        }
         checkVictory();
     }
 
     private void gradientCalcul() {
         List<Thread> threads = new ArrayList<>();
+        boolean[] obstaclesArray = map.getRawData();
         for (int i = 0; i < players.length; i++) {
             final int idx = i;
             threads.add(Thread.ofVirtual().start(() -> {
-                distances[idx] = CalculGradient.calculer(width, height, map.getRawData(), players[idx].getCursorX(), players[idx].getCursorY());
+                distances[idx] = CalculGradient.calculer(
+                    width, height, obstaclesArray, players[idx].getCursorX(), players[idx].getCursorY()
+                );
             }));
         }
-        threads.forEach(t -> { try { t.join(); } catch (Exception ignored) {} });
+        for (Thread t : threads) { 
+            try { t.join(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; } 
+        }
     }
 
     private void reconcileTeams() {
@@ -78,30 +104,46 @@ public class GameModel {
             var it = players[i].getParticles().iterator();
             while(it.hasNext()) {
                 Particle p = it.next();
-                if (p.isDead()) { it.remove(); p.convertTo((i + 1) % players.length); conv.add(p); }
-                else p.heal(1);
+                if (p.isDead()) { 
+                    it.remove(); 
+                    int nextTeam = (i + 1) % players.length;
+                    p.convertTo(nextTeam); 
+                    conv.add(p); 
+                } else {
+                    p.heal(1);
+                }
             }
         }
-        conv.forEach(p -> players[p.getPlayerId()].addParticle(p));
+        for (Particle p : conv) players[p.getPlayerId()].addParticle(p);
     }
 
     private void rebuildOccupancy() {
-        Arrays.fill(ownerMap, -1); Arrays.fill(particleAt, null);
+        Arrays.fill(ownerMap, -1); 
+        Arrays.fill(particleAt, null);
         for (int t = 0; t < players.length; t++) {
             for (Particle p : players[t].getParticles()) {
                 int idx = p.getY() * width + p.getX();
-                ownerMap[idx] = t; particleAt[idx] = p;
+                ownerMap[idx] = t; 
+                particleAt[idx] = p;
             }
         }
     }
 
     private void checkVictory() {
         int alive = 0, last = -1;
-        for (int i = 0; i < players.length; i++) if (!players[i].getParticles().isEmpty()) { alive++; last = i; }
-        if (alive <= 1 && compterParticules() > 0) { gameOver = true; winnerId = last; }
+        for (int i = 0; i < players.length; i++) {
+            if (!players[i].getParticles().isEmpty()) { 
+                alive++; 
+                last = i; 
+            }
+        }
+        if (alive <= 1 && compterParticules() > 0) { 
+            gameOver = true; 
+            winnerId = last; 
+        }
     }
 
-    // Getters
+    // --- ACCESSEURS ---
     public int[][] getDistances() { return distances; }
     public int[] getOwnerMap() { return ownerMap; }
     public Particle[] getParticleAt() { return particleAt; }
@@ -113,9 +155,20 @@ public class GameModel {
     public int getWinnerId() { return winnerId; }
     public int getWidth() { return width; }
     public int getHeight() { return height; }
+
     public void setCursor(int id, int x, int y) { 
-        if (id >= 0 && id < players.length) players[id].setCursor(Math.max(0, Math.min(x, width-1)), Math.max(0, Math.min(y, height-1)));
+        if (id >= 0 && id < players.length) {
+            int sx = Math.max(0, Math.min(x, width - 1));
+            int sy = Math.max(0, Math.min(y, height - 1));
+            players[id].setCursor(sx, sy);
+        }
     }
-    public int compterParticules() { return Arrays.stream(players).mapToInt(p -> p.getParticles().size()).sum(); }
-    public long calculerEnergieTotale() { return 0; } 
+
+    public int compterParticules() { 
+        return Arrays.stream(players).mapToInt(p -> p.getParticles().size()).sum(); 
+    }
+    
+    public long calculerEnergieTotale() { 
+        return Arrays.stream(players).flatMap(p -> p.getParticles().stream()).mapToLong(Particle::getLife).sum(); 
+    }
 }
