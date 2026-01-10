@@ -77,23 +77,24 @@ public class LiquidWarApp extends Application {
         }).start();
     }
 
-    public void startOnlineJoin() {
-        network = new NetworkManager();
-        new Thread(() -> {
-            try {
-                network.connect("localhost");
-                int seed = network.receiveInitialSeed();
-                network.startListening();
-                
-                Platform.runLater(() -> runGame(2, true, false, seed));
-            } catch (Exception e) {
-                Platform.runLater(() -> {
-                    System.err.println("Échec connexion.");
-                    showMenu();
-                });
-            }
-        }).start();
-    }
+    public void startOnlineJoin(String ip) {
+    network = new NetworkManager();
+    new Thread(() -> {
+        try {
+            network.connect(ip);
+            int seed = network.receiveInitialSeed();
+            network.startListening();
+
+            Platform.runLater(() -> runGame(2, true, false, seed));
+        } catch (Exception e) {
+            Platform.runLater(() -> {
+                System.err.println("Échec connexion à " + ip);
+                showMenu();
+            });
+        }
+    }).start();
+}
+
 
     public void startSoloGame() { runGame(4, false, false, new Random().nextInt()); }
     public void startLocalMultiplayer() { runGame(4, true, false, new Random().nextInt()); }
