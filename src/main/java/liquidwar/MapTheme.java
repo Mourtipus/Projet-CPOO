@@ -1,20 +1,19 @@
 package liquidwar;
 
 public record MapTheme(
-    String backgroundImage, // Chemin de l'image (ou null)
-    int wallColor,          // Couleur des murs (#)
-    int fallbackColor       // Couleur de fond si l'image ne charge pas
+    int wallColor,       // Couleur des murs
+    int backgroundLeft,  // Couleur du fond (Partie Gauche)
+    int backgroundRight  // Couleur du fond (Partie Droite)
 ) {
-    // Thème Standard (Pas d'image, juste Gris/Noir)
-    public static final MapTheme STANDARD = new MapTheme(null, 0xFF808080, 0xFF000000);
+    // Thème Standard : Murs Gris, Fond Noir
+    public static final MapTheme STANDARD = new MapTheme(0xFF808080, 0xFF000000, 0xFF000000);
     
-    // Thème Algérie (On pourrait mettre une image de drapeau ici, mais gardons les couleurs pour l'exemple)
-    // Pour l'instant, on n'a pas d'image, donc on gère le cas spécial dans la Vue ou on met null
-    public static final MapTheme ALGERIA = new MapTheme(null, 0xFFD21034, 0xFF006633); 
-
-    // Thème Tour Eiffel (Avec image !)
-    public static final MapTheme PARIS = new MapTheme("/image/paris.jpg", 0xFFC0C0C0, 0xFF000022); 
+    // Thème Algérie : Murs Rouges, Fond Vert/Blanc
+    public static final MapTheme ALGERIA  = new MapTheme(0xFFD21034, 0xFF006633, 0xFFFFFFFF);
     
-    // Thème Espace (Avec image !)
-    public static final MapTheme SPACE = new MapTheme("/image/space.jpg", 0xFF00FF00, 0xFF000000);
+    // Thème Espace : Murs Vert Fluo, Fond Bleu Nuit (Exemple pour Invader)
+    public static final MapTheme SPACE    = new MapTheme(0xFF00FF00, 0xFF000022, 0xFF000022);
+    
+    // Thème Paris : Murs Argentés, Fond Bleu Ciel (Exemple pour Eiffel)
+    public static final MapTheme PARIS    = new MapTheme(0xFFC0C0C0, 0xFF87CEEB, 0xFF87CEEB);
 }
