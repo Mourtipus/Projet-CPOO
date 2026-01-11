@@ -38,8 +38,18 @@ public class GameModel {
         int[][] starts = {{width/4, height/4}, {3*width/4, 3*height/4}, {3*width/4, height/4}, {width/4, 3*height/4}};
 
         for (int i = 0; i < numPlayers; i++) {
-            this.players[i] = new Player(i, colors[i % 4], starts[i % 4][0], starts[i % 4][1]);
-            // Bot seulement si PAS multi et pas joueur 0
+            int targetX = starts[i % 4][0];
+            int targetY = starts[i % 4][1];
+
+            // CORRECTION ICI : Si le point de départ est un mur, on cherche une place libre
+            if (map.isObstacle(targetX, targetY)) {
+                int[] safe = findSafeSpawn(targetX, targetY);
+                targetX = safe[0];
+                targetY = safe[1];
+            }
+
+            this.players[i] = new Player(i, colors[i % 4], targetX, targetY);
+            
             if (!isMulti && i > 0) players[i].setStrategy(new StandardBotStrategy());
         }
         
@@ -48,6 +58,28 @@ public class GameModel {
             // Spawn déterministe avec la seed partagée
             p.spawnSafeParticlesDeterminist(numPlayers > 2 ? 1500 : 2000, width, height, map.getRawData(), occ, rng);
         }
+    }
+
+    private int[] findSafeSpawn(int startX, int startY) {
+        // On cherche en "carrés concentriques" autour du point (rayon 1, puis 2, puis 3...)
+        // jusqu'à trouver un pixel vide.
+        int radius = 1;
+        int maxRadius = Math.max(width, height); // Sécurité pour ne pas boucler à l'infini
+
+        while (radius < maxRadius) {
+            for (int y = startY - radius; y <= startY + radius; y++) {
+                for (int x = startX - radius; x <= startX + radius; x++) {
+                    // On vérifie juste si on est dans la map et si c'est libre
+                    if (x >= 0 && x < width && y >= 0 && y < height) {
+                        if (!map.isObstacle(x, y)) {
+                            return new int[]{x, y}; // Trouvé !
+                        }
+                    }
+                }
+            }
+            radius += 10; // On élargit la recherche (pas de 10 pour aller plus vite)
+        }
+        return new int[]{startX, startY}; // Cas désespéré (map pleine ?)
     }
 
     // ... (Le reste est standard, copie juste update/calculs) ...
@@ -101,6 +133,7 @@ public class GameModel {
         if (alive <= 1 && compterParticules() > 0) { gameOver = true; winnerId = last; }
     }
 
+    
     // Getters
     public int[][] getDistances() { return distances; }
     public int[] getOwnerMap() { return ownerMap; }
@@ -113,9 +146,17 @@ public class GameModel {
     public int getWinnerId() { return winnerId; }
     public int getWidth() { return width; }
     public int getHeight() { return height; }
-    public void setCursor(int id, int x, int y) { 
-        if (id >= 0 && id < players.length) players[id].setCursor(Math.max(0, Math.min(x, width-1)), Math.max(0, Math.min(y, height-1)));
-    }
+    public void setCursor(int id, int x, int y) {
+    if (id < 0 || id >= players.length) return;
+
+    int nx = Math.max(0, Math.min(x, width - 1));
+    int ny = Math.max(0, Math.min(y, height - 1));
+
+    // ⛔ INTERDIT d'aller dans un mur
+    if (map.isObstacle(nx, ny)) return;
+
+    players[id].setCursor(nx, ny);
+}
     public int compterParticules() { return Arrays.stream(players).mapToInt(p -> p.getParticles().size()).sum(); }
     public long calculerEnergieTotale() { return 0; } 
 }
