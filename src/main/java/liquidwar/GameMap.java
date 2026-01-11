@@ -19,25 +19,37 @@ public class GameMap {
     public GameMap(int width, int height, String mapName, int seed) {
         this.width = width;
         this.height = height;
-        this.seed = seed; // On utilise la seed fournie (importante pour le réseau)
+        this.seed = seed;
         this.obstacles = new boolean[width * height];
         
-        // 1. Choix du thème (TA PARTIE)
-        if (mapName != null) {
-            if (mapName.contains("level1")) this.theme = MapTheme.ALGERIA;
-            else if (mapName.contains("eiffel")) this.theme = MapTheme.PARIS;
-            else if (mapName.contains("invader") || mapName.contains("clock")) this.theme = MapTheme.SPACE;
-            else this.theme = MapTheme.STANDARD;
-        } else {
-            this.theme = MapTheme.STANDARD;
-        }
+        // --- NOUVELLE GESTION DES COULEURS ---
+        
+        // 1. On crée un générateur aléatoire basé sur la graine de la partie
+        // Cela garantit que tous les joueurs en réseau voient la même couleur !
+        Random colorRng = new Random(seed);
 
-        // 2. Chargement (FUSION)
-        // Si c'est un fichier texte, on charge le texte
+        // 2. Couleur de fond : Toujours la même (Gris très foncé, presque noir)
+        // 0xFF101010 est un gris anthracite élégant
+        int fixedBackground = 0xFF101010; 
+
+        // 3. Couleur des murs : Aléatoire mais "VIVE" (pour bien contraster)
+        // On génère des composantes R, G, B assez hautes (> 100) pour éviter les murs sombres
+        int r = 100 + colorRng.nextInt(155);
+        int g = 100 + colorRng.nextInt(155);
+        int b = 100 + colorRng.nextInt(155);
+        
+        // On construit la couleur ARGB (Alpha = 255 -> 0xFF)
+        int randomWallColor = 0xFF000000 | (r << 16) | (g << 8) | b;
+
+        // 4. On assigne le thème
+        // Fond gauche et droite identiques = Fond uni
+        this.theme = new MapTheme(randomWallColor, fixedBackground, fixedBackground);
+
+        // --- CHARGEMENT DE LA MAP (Inchangé) ---
+        
         if (mapName != null && mapName.endsWith(".txt")) {
             loadFromText(mapName);
         } else {
-            // Sinon (RANDOM ou null), on génère avec la seed partagée !
             generateRandom();
         }
 

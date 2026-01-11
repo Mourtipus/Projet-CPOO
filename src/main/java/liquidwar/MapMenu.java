@@ -38,8 +38,6 @@ public class MapMenu {
         entry("Le Colisée 🏛️",      "arena.txt"),
         entry("Space Invader 👾",   "invader.txt"),
         entry("Le Sablier ⏳",      "sablier.txt"),
-        entry("Shuriken ⚔️",        "shuriken.txt"),
-        entry("Labyrinthe 🌀",      "labyrinthe.txt"),
         entry("Aléatoire 🎲",       "RANDOM")
     );
 
