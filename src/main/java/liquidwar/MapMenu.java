@@ -135,11 +135,9 @@ public class MapMenu {
         WritableImage img = new WritableImage(w, h);
         PixelWriter pw = img.getPixelWriter();
 
-        // 1. Définition des couleurs "Modernes"
-        int bgColor = 0xFF101010; // Le nouveau fond Gris Foncé
-        
-        // On génère une couleur de mur "stable" pour chaque map (basée sur le nom)
-        // Comme ça, "Tour Eiffel" sera toujours Cyan, "Invader" toujours Rose, etc.
+
+        int bgColor = 0xFF101010;
+
         Random colorRng = new Random(mapName.hashCode());
         int r = 100 + colorRng.nextInt(155);
         int g = 100 + colorRng.nextInt(155);
@@ -180,11 +178,11 @@ public class MapMenu {
                     if (ty < textH && tx < lines.get(ty).length()) {
                         char c = lines.get(ty).charAt(tx);
                         
-                        // Si c'est un mur (#), on met la couleur aléatoire vive
+                        // Si c'est un mur  on met la couleur aléatoire
                         if (c == '#') {
                             pw.setArgb(x, y, wallColor);
                         } 
-                        // Sinon, on met le fond gris foncé
+                        // pour le fond on met le fond gris foncé
                         else {
                             pw.setArgb(x, y, bgColor);
                         }

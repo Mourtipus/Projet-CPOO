@@ -7,20 +7,20 @@ public class StandardBotStrategy implements BotStrategy {
 
     private final Random random = new Random();
 
-    // Position interne précise
+    
     private double preciseX = -1;
     private double preciseY = -1;
 
    
-    // Si l'IA est coincée, elle va viser ce point pendant quelques frames
+    // Pour pas que l'ia soit bloqué on donne un endroit ou elle ira si elle bloque
     private double panicTargetX = 0;
     private double panicTargetY = 0;
-    private int panicTimer = 0; // Combien de temps on reste en mode panique
+    private int panicTimer = 0; // combien de temps on reste en mode panique
 
     @Override
     public void execute(Player player, GameModel model) {
         
-        // 1. Initialisation
+    
         if (preciseX == -1) {
             preciseX = player.getCursorX();
             preciseY = player.getCursorY();
@@ -31,13 +31,13 @@ public class StandardBotStrategy implements BotStrategy {
 
         // 2. CHOIX DE LA CIBLE
         
-        // SI on est en mode Panique (parce qu'on s'est cogné avant), on fuit vers le point de secours
+        // Si l'ia s'est retrouvé bloque elle va dans une direction de secours
         if (panicTimer > 0) {
             panicTimer--;
             targetX = panicTargetX;
             targetY = panicTargetY;
         } 
-        // SINON (Mode Normal), on vise l'ennemi
+        // Sinon l'ia vise l'ennemi
         else {
             Player enemy = null;
             for (Player p : model.getAllPlayers()) {
@@ -59,6 +59,7 @@ public class StandardBotStrategy implements BotStrategy {
                 sumY += p.getY();
                 count++;
             }
+            // calcule le centre des particules ennemies
 
             if (count > 0) {
                 targetX = (double) sumX / count;
@@ -69,7 +70,7 @@ public class StandardBotStrategy implements BotStrategy {
             }
         }
 
-        // 3. MOUVEMENT PHYSIQUE (Élastique)
+        // on gere les mouvement de l'ia ici
         
         double currentX = preciseX;
         double currentY = preciseY;
@@ -83,19 +84,15 @@ public class StandardBotStrategy implements BotStrategy {
         double moveX = vectorX * speedFactor;
         double moveY = vectorY * speedFactor;
 
-        // Clamp vitesse
         if (moveX > maxSpeed) moveX = maxSpeed;
         if (moveX < -maxSpeed) moveX = -maxSpeed;
         if (moveY > maxSpeed) moveY = maxSpeed;
         if (moveY < -maxSpeed) moveY = -maxSpeed;
 
-        // 4. APPLICATION AVEC DÉTECTION DE COLLISION
-        
-        // On sauvegarde la position AVANT de bouger
+
         double oldX = preciseX;
         double oldY = preciseY;
 
-        // Calcul nouvelle position théorique
         double nextX = currentX + moveX;
         double nextY = currentY + moveY;
 
@@ -104,37 +101,38 @@ public class StandardBotStrategy implements BotStrategy {
         int curIntX = (int) currentX;
         int curIntY = (int) currentY;
 
-        // Glissement sur les murs
+        // Détection de collision et glissement sur les murs
+        
         if (!model.isObstacle(checkX, checkY)) {
             preciseX = nextX;
             preciseY = nextY;
         } 
         else if (!model.isObstacle(checkX, curIntY)) {
-            preciseX = nextX; // Glisse en X
+            preciseX = nextX;
         } 
         else if (!model.isObstacle(curIntX, checkY)) {
-            preciseY = nextY; // Glisse en Y
+            preciseY = nextY; 
         }
 
         
-        // Si la position précise n'a pas changé (ou très peu) en essayant de bouger
+        // la position précise n'a pas change ou pas beaucoup en essayant de bouger
         if (Math.abs(preciseX - oldX) < 0.01 && Math.abs(preciseY - oldY) < 0.01) {
             
-            //  qu'on n'est pas déjà arrivé sur la cible (zone morte)
+            //  et qu'on n'est pas déjà arrivé sur la cible
             if (Math.abs(vectorX) > 5 || Math.abs(vectorY) > 5) {
                 
-                // alors c un mur (l'ia doit se debloquer)
+                // alors c'est un mur (l'ia doit se debloquer)
                 if (panicTimer == 0) {
-                    // On choisit un point au hasard sur la carte pour se dégager
+                    // choisit un point au hasard sur la carte pour se dégager
                     findPanicTarget(model);
-                    // On force l'IA à suivre ce point pendant 40 frames (env. 0.7 secondes)
-                    // C'est suffisant pour contourner un coin.
+                    // elle suit ce point pendant 40 frames
+                    
                     panicTimer = 40; 
                 }
             }
         }
 
-        // 5. Mise à jour réelle
+        // // Maj de la position dans le modèle
         model.setCursor(player.getId(), (int)preciseX, (int)preciseY);
     }
 

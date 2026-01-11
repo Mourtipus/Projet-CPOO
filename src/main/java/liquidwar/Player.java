@@ -18,17 +18,14 @@ public class Player {
         this.cursorY = startY;
     }
 
-    /**
-     * Utilise le générateur aléatoire partagé (Seed) pour que le spawn
-     * soit identique sur tous les clients.
-     */
+    // utilise le générateur aléatoire partagé pour que le spawn soit identique sur tous les clients. 
+   
     public void spawnSafeParticlesDeterminist(int count, int w, int h, boolean[] obstacles, boolean[] occ, Random rng) {
         int spawned = 0;
         int radius = 100;
         
-        // 1. Essai Aléatoire (Rapide et joli)
         int attempts = 0;
-        int maxRandomAttempts = count * 20; // On essaie un peu, mais pas trop longtemps
+        int maxRandomAttempts = count * 20; 
 
         while (spawned < count && attempts < maxRandomAttempts) {
             attempts++;
@@ -41,7 +38,7 @@ public class Player {
             int px = cursorX + dx;
             int py = cursorY + dy;
 
-            // Vérification limites + murs + déjà occupé
+
             if (isValidSpawn(px, py, w, h, obstacles, occ)) {
                 occ[py * w + px] = true;
                 particles.add(new Particle(px, py, id));
@@ -49,22 +46,17 @@ public class Player {
             }
         }
 
-        // 2. Si on n'a pas fini, on force le spawn (Mode "Secours")
-        // On parcourt la carte en spirale ou on cherche juste des cases libres
+        // si toute les particules on pas spawn dans le rayon voulu
         if (spawned < count) {
-            System.out.println("Warning: Spawn forcé pour le joueur " + id + " (" + (count - spawned) + " restantes)");
             
-            // On cherche n'importe quelle case libre sur la carte (en partant du curseur c'est mieux mais plus cher, 
-            // ici on fait simple pour garantir le spawn : on parcourt toute la map)
-            
-            // Astuce : On commence la recherche à la position du curseur pour que ce soit pas trop loin
+            // on cherche n'importe quelle case libre sur la carte, 
+            // pour pas que ca aille trop loin non plus on recherche depuis la position du curseur
             int startIdx = cursorY * w + cursorX;
             
             for (int i = 0; i < w * h && spawned < count; i++) {
-                // On tourne autour de l'index de départ (modulo taille map)
                 int idx = (startIdx + i) % (w * h);
                 
-                // Si c'est libre (pas mur et pas occupé par une autre particule)
+                //pas mur et pas occupé par une autre particule
                 if (!obstacles[idx] && !occ[idx]) {
                     int px = idx % w;
                     int py = idx / w;
@@ -77,11 +69,10 @@ public class Player {
         }
     }
 
-    // Petite méthode utilitaire pour lisibilité
     private boolean isValidSpawn(int x, int y, int w, int h, boolean[] obstacles, boolean[] occ) {
-        if (x < 0 || x >= w || y < 0 || y >= h) return false; // Hors map
+        if (x < 0 || x >= w || y < 0 || y >= h) return false; // hors map
         int idx = y * w + x;
-        return !obstacles[idx] && !occ[idx]; // Pas un mur et pas occupé
+        return !obstacles[idx] && !occ[idx]; // pas un mur et pas occupé
     }
     public void addParticle(Particle p) { particles.add(p); }
     public void setCursor(int x, int y) { this.cursorX = x; this.cursorY = y; }

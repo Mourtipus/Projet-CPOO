@@ -20,7 +20,6 @@ public class GameView {
     
     private final int[] cachedBackground;
 
-    private boolean debugMode = false;
     private double lastRenderTimeMs = 0;
 
     public GameView(GameModel model) {
@@ -63,14 +62,10 @@ public class GameView {
                 }
             }
         }
-        System.out.println("Background couleurs pré-calculé.");
+    
     }
 
     public Canvas getCanvas() { return canvas; }
-
-    public void toggleDebug() {
-        this.debugMode = !this.debugMode;
-    }
 
     public void render(double fps) {
         long startRender = System.nanoTime();
@@ -104,32 +99,11 @@ public class GameView {
         long endRender = System.nanoTime();
         this.lastRenderTimeMs = (endRender - startRender) / 1_000_000.0;
 
-        if (debugMode) {
-            drawDebugInfo(fps);
-        }
 
         drawHUD();
         checkAndDrawVictory();
     }
 
-    private void drawDebugInfo(double fps) {
-        gc.setFill(Color.WHITE); 
-        gc.setFont(new Font("Monospaced", 14));
-        gc.setTextAlign(TextAlignment.LEFT);
-        
-        long totalEnergy = model.calculerEnergieTotale();
-        int totalParticles = model.compterParticules();
-        
-        String info = String.format("""
-            FPS: %.1f
-            Particules: %d | Énergie: %d
-            Render Time: %.2f ms
-            """, 
-            fps, totalParticles, totalEnergy, this.lastRenderTimeMs
-        );
-            
-        gc.fillText(info, 10, 60);
-    }
 
     private void drawHUD() {
         Player[] players = model.getAllPlayers();

@@ -1,14 +1,14 @@
 package liquidwar;
 
 public class PlayerBuilder {
-    // Valeurs par défaut
-    private int id = 0;
-    private int color = 0xFFFFFFFF; // Blanc par défaut
+    // valeurs par défaut
+    private int id = 0; //id du joueur
+    private int color = 0xFFFFFFFF; // par défaut on dit que c'est blanc
     private int x = 0;
     private int y = 0;
-    private BotStrategy strategy = null; // Par défaut : Humain (pas de stratégie)
+    private BotStrategy strategy = null; // par defaut c'est Null car c'est un humain, modulable si c'est une ia
 
-    // --- Méthodes de configuration (Chainage) ---
+    // les methodes pour construire le joueur
 
     public PlayerBuilder withId(int id) {
         this.id = id;
@@ -26,13 +26,13 @@ public class PlayerBuilder {
         return this;
     }
 
-    // Une méthode explicite pour définir l'IA
+    // Si c'est une ia
     public PlayerBuilder withStrategy(BotStrategy strategy) {
         this.strategy = strategy;
         return this;
     }
 
-    // --- La méthode finale de construction ---
+    // La méthode finale pour tout build ensemble
     public Player build() {
         // 1. On crée le joueur avec les données de base
         Player p = new Player(id, color, x, y);

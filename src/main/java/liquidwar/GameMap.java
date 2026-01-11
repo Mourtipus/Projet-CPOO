@@ -15,7 +15,6 @@ public class GameMap {
     private final int seed; // La graine partagée en réseau
     private final MapTheme theme;
 
-    // Constructeur fusionné
     public GameMap(int width, int height, String mapName, int seed) {
         this.width = width;
         this.height = height;
@@ -28,7 +27,7 @@ public class GameMap {
         int g = 100 + colorRng.nextInt(155);
         int b = 100 + colorRng.nextInt(155);
         
-        // On construit la couleur aléatoire
+        //construit la couleur aléatoire
         int randomWallColor = 0xFF000000 | (r << 16) | (g << 8) | b;
 
         // on assigne le thème

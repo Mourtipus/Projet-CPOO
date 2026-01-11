@@ -26,11 +26,11 @@ public class PhysicsSystem {
         int[][] distances = model.getDistances();
         int[] ownerMap = model.getOwnerMap();
 
-        // On stream tous les joueurs en parallèle
+        // on stream tous les joueurs en parallèle
         Arrays.stream(model.getAllPlayers()).parallel().forEach(joueur -> {
             int[] gradient = distances[joueur.getId()];
             
-            // On stream toutes les particules de ce joueur en parallèle
+            // pour chaque joueur on stream toutes les particules de ce joueur en parallèle
             joueur.getParticles().parallelStream().forEach(p -> {
                 p.setProchainePosition(-1); 
                 
@@ -39,10 +39,10 @@ public class PhysicsSystem {
                 int idx = y * width + x;
                 int distActuelle = gradient[idx];
                 
-                // Si la particule est utile (pas perdue et pas déjà arrivée)
+                // Si la particule est pas perdue et pas déjà arrivée
                 if (distActuelle != 0 && distActuelle != Integer.MAX_VALUE) {
                     
-                    // 1. Trouver le meilleur gradient autour (Lecture seule = Thread Safe)
+                    // on trouve le meilleur gradient autour 
                     int minGrad = Integer.MAX_VALUE;
                     for (int k = 0; k < 8; k++) {
                         int nx = x + dx[k];
@@ -52,7 +52,7 @@ public class PhysicsSystem {
                         }
                     }
 
-                    // 2. Choisir la case (Logique identique à avant)
+                    // on choisis la meilleur case
                     if (minGrad != Integer.MAX_VALUE) {
                         int best = -1;
                         int cand1 = -1, cand2 = -1, cand3 = -1, cand4 = -1, cand5 = -1, cand6 = -1;
@@ -100,9 +100,7 @@ public class PhysicsSystem {
     }
 
     private void resoudreTout(GameModel model) {
-        // CETTE PARTIE RESTE SÉQUENTIELLE
-        // Car on modifie "ownerMap" et on gère des interactions complexes (soin/dégâts)
-        // Paralléliser ici serait très risqué (Race Conditions).
+    
         
         int width = model.getWidth(); 
         List<Particle> toutes = new ArrayList<>();

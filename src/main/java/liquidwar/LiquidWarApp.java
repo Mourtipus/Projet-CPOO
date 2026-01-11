@@ -118,7 +118,6 @@ public class LiquidWarApp extends Application {
 
         mainScene.setOnKeyPressed(e -> {
             pressedKeys.add(e.getCode());
-            if (e.getCode() == KeyCode.D) view.toggleDebug();
             if (e.getCode() == KeyCode.ESCAPE) showMenu();
         });
 
