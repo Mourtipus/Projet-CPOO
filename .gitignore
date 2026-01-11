@@ -1,3 +1,17 @@
-# Gradle
-.gradle/
+
+
+bin/
 build/
+.gradle/
+out/
+
+
+
+.settings/
+.project
+.classpath
+.idea/
+*.iml
+
+
+*.log

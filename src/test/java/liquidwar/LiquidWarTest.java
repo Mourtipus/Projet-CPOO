@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
 
-
 public class LiquidWarTest {
 
     @Nested
@@ -18,15 +17,12 @@ public class LiquidWarTest {
         @Test
         @DisplayName("La particule doit gérer sa vie et ses dégâts")
         void testParticleLife() {
-        
             Particle p = new Particle(10, 20, 0);
             assertEquals(GameModel.ENERGIE_MAX, p.getLife());
             
-            // Test dégâts
             p.takeDamage(40);
             assertEquals(GameModel.ENERGIE_MAX - 40, p.getLife());
             
-            // Test mort
             p.takeDamage(100);
             assertTrue(p.isDead());
             assertEquals(0, p.getLife());
@@ -51,9 +47,8 @@ public class LiquidWarTest {
         @DisplayName("Le gradient doit calculer les distances correctement sur une petite grille")
         void testSimpleGradient() {
             int w = 3, h = 3;
-            boolean[] obs = new boolean[w * h]; // Pas d'obstacles
+            boolean[] obs = new boolean[w * h]; 
             
-            // Cible au centre (1, 1)
             int[] dists = CalculGradient.calculer(w, h, obs, 1, 1);
             
             assertEquals(0, dists[1 * w + 1], "la cible doit être à 0");
@@ -66,9 +61,8 @@ public class LiquidWarTest {
         void testGradientWithObstacles() {
             int w = 3, h = 3;
             boolean[] obs = new boolean[w * h];
-            obs[1 * w + 1] = true; // Mur au milieu
+            obs[1 * w + 1] = true; 
             
-            // Cible en (0, 0)
             int[] dists = CalculGradient.calculer(w, h, obs, 0, 0);
             
             assertEquals(0, dists[0], "Cible à 0");
@@ -85,14 +79,12 @@ public class LiquidWarTest {
 
         @BeforeEach
         void setUp() {
-            // Initialisation avec (W, H, numPlayers)
-            model = new GameModel(W, H, 2);
+            model = new GameModel(W, H, "default", 2, false, 42);
         }
 
         @Test
         @DisplayName("Les curseurs doivent être clampés dans les limites")
         void testCursorClamping() {
-            // Tentative de sortie hors limites
             model.setCursor(0, -50, 200);
             
             Player p0 = model.getPlayer(0);
@@ -106,7 +98,6 @@ public class LiquidWarTest {
         @Test
         @DisplayName("L'état de victoire doit être cohérent")
         void testVictoryLogic() {
-            // Au démarrage, la partie ne doit pas être finie
             assertFalse(model.isGameOver());
             assertEquals(-1, model.getWinnerId());
         }
@@ -126,12 +117,10 @@ public class LiquidWarTest {
         @Test
         @DisplayName("La couleur entière doit être initialisée")
         void testColorInitialization() {
-            GameModel testModel = new GameModel(10, 10, 2);
+            GameModel testModel = new GameModel(10, 10, "default", 2, false, 42);
             Player p = testModel.getPlayer(0);
             
-            // On vérifie que la couleur n'est pas "vide" (0)
             assertNotEquals(0, p.getColorInt(), "La couleur entière ne doit pas être nulle");
-            // Le bit Alpha (transparence) doit être à FF (opaque)
             assertEquals(0xFF, (p.getColorInt() >> 24) & 0xFF, "La couleur doit être opaque");
         }
     }
