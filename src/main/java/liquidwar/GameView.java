@@ -118,7 +118,7 @@ public class GameView {
     }
 
     private void drawDebugInfo(double fps) {
-        gc.setFill(Color.BLACK); 
+        gc.setFill(Color.WHITE); 
         gc.setFont(new Font("Monospaced", 14));
         gc.setTextAlign(TextAlignment.LEFT);
         

@@ -60,7 +60,7 @@ public class LiquidWarApp extends Application {
     }
 
     public void startOnlineHost() {
-        network = new NetworkManager();
+        network = NetworkManager.getInstance();
         new Thread(() -> {
             try {
                 int seed = new Random().nextInt();
@@ -75,7 +75,7 @@ public class LiquidWarApp extends Application {
     }
 
   public void startOnlineJoin(String ip) {
-    network = new NetworkManager();
+    network = NetworkManager.getInstance();
     new Thread(() -> {
         try {
             network.connect(ip);

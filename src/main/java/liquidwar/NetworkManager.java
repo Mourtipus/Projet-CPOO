@@ -6,21 +6,38 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Gère la communication et l'échange initial de graine.
- * Utilise DataStreams pour des performances optimales.
+ * Gère la communication réseau.
+ * On utilise le pattern singleton pour etre sur de n'avoir qu'une instance
  */
 public class NetworkManager {
+    
+    //instance unique stockée ici
+    private static NetworkManager instance;
+
+    // getter pour l'instance
+    public static synchronized NetworkManager getInstance() {
+        if (instance == null) {
+            instance = new NetworkManager();
+        }
+        return instance;
+    }
+
     private static final int PORT = 12345;
     private Socket socket;
     private DataOutputStream out;
     private DataInputStream in;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService executor;
 
     // Position distante mise à jour en temps réel
     public volatile int remoteX, remoteY;
 
+    // 3. Constructeur PRIVÉ (Personne ne peut faire "new" à part cette classe)
+    private NetworkManager() {
+        this.executor = Executors.newSingleThreadExecutor();
+    }
+
     /**
-     * Attend une connexion sans bloquer l'UI (doit être appelé dans un Thread).
+     * Attend une connexion sans bloquer l'UI.
      */
     public void host() throws IOException {
         try (ServerSocket serverSocket = new ServerSocket(PORT)) {
@@ -78,10 +95,17 @@ public class NetworkManager {
         } catch (IOException ignored) {}
     }
 
+    /**
+     * Arrête tout et détruit le Singleton pour permettre une nouvelle partie propre.
+     */
     public void stop() {
         try {
             if (socket != null) socket.close();
             executor.shutdownNow();
         } catch (IOException ignored) {}
+        
+        // 4. IMPORTANT : On remet l'instance à null.
+        // Comme ça, la prochaine fois qu'on appelle getInstance(), on aura un objet neuf.
+        instance = null;
     }
 }
