@@ -53,7 +53,6 @@ public class Menu {
         title.setFont(Font.font("Arial", FontWeight.BOLD, width / 20.0));
         title.setFill(Color.LIME);
 
-        // 🔹 Champ IP Hamachi
         TextField ipField = new TextField();
         ipField.setPromptText("IP Hamachi de l'hôte (ex: 25.xxx.xxx.xxx)");
         ipField.setMaxWidth(width / 4.0);
@@ -70,14 +69,14 @@ public class Menu {
 
       btnSolo.setOnAction(e -> app.showMapSelection(2));
         btnMulti.setOnAction(e -> app.showMapSelection(4));
-        // 🌐 Hôte
+      
         btnHost.setOnAction(e -> {
             btnHost.setText("ATTENTE JOUEUR...");
             btnHost.setDisable(true);
             app.startOnlineHost();
         });
 
-        // 🌐 Client Hamachi
+        // côté hamachi
         btnJoin.setOnAction(e -> {
             String ip = ipField.getText().trim();
             if (ip.isEmpty()) return;

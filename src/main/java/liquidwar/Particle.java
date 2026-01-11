@@ -21,13 +21,13 @@ public class Particle {
    public void takeDamage(int amount) {
         this.life -= amount;
         if (this.life < 0) {
-            this.life = 0; // Pas d'énergie négative
+            this.life = 0;
         }
     }
     
    public void heal(int amount) {
         this.life += amount;
-        // On ne dépasse jamais le MAX officiel
+        // On ne dépasse jamais le max officiel
         if (this.life > GameModel.ENERGIE_MAX) {
             this.life = GameModel.ENERGIE_MAX;
         }
@@ -39,7 +39,7 @@ public class Particle {
     
     public void convertTo(int newPlayerId) {
         this.playerId = newPlayerId;
-        // Règle classique Liquid War : quand on change de camp, on revient à 50%
+        //quand on change de camp, on revient à 50%
         this.life = GameModel.ENERGIE_MAX / 2;
     }
 

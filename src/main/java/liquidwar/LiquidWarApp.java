@@ -99,7 +99,7 @@ public class LiquidWarApp extends Application {
     }
 
     private void startGame(String mapName, int numPlayers, boolean isNetwork, boolean isHost, int seed) {
-        // CORRECTION ICI : On désactive les bots si c'est du réseau OU si on est plus de 2 joueurs (Multi Local)
+        //si on est en multi ou local on désactive les ia
         boolean disableBots = isNetwork || (numPlayers > 2);
 
         GameModel model = new GameModel(LOGIC_WIDTH, LOGIC_HEIGHT, mapName, numPlayers, disableBots, seed);

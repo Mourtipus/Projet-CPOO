@@ -18,10 +18,7 @@ public class Player {
         this.cursorY = startY;
     }
 
-    /**
-     * Utilise le générateur aléatoire partagé (Seed) pour que le spawn
-     * soit identique sur tous les clients.
-     */
+  // spawn des particules autour du curseur en évitant les obstacles et les autres particules
     public void spawnSafeParticlesDeterminist(int count, int w, int h, boolean[] obstacles, boolean[] occ, Random rng) {
         int spawned = 0, radius = 100, attempts = 0, maxAttempts = count * 100;
         while (spawned < count && attempts < maxAttempts) {

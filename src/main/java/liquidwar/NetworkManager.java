@@ -5,10 +5,7 @@ import java.net.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * Gère la communication et l'échange initial de graine.
- * Utilise DataStreams pour des performances optimales.
- */
+
 public class NetworkManager {
     private static final int PORT = 12345;
     private Socket socket;
@@ -16,12 +13,10 @@ public class NetworkManager {
     private DataInputStream in;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
-    // Position distante mise à jour en temps réel
+    
     public volatile int remoteX, remoteY;
 
-    /**
-     * Attend une connexion sans bloquer l'UI (doit être appelé dans un Thread).
-     */
+   
     public void host() throws IOException {
         try (ServerSocket serverSocket = new ServerSocket(PORT)) {
             System.out.println("Serveur : Attente d'un joueur...");
@@ -31,9 +26,7 @@ public class NetworkManager {
         setupStreams();
     }
 
-    /**
-     * Se connecte à l'hôte.
-     */
+  
     public void connect(String ip) throws IOException {
         this.socket = new Socket(ip, PORT);
         setupStreams();
@@ -44,7 +37,7 @@ public class NetworkManager {
         this.in = new DataInputStream(socket.getInputStream());
     }
 
-    // --- Phase d'initialisation ---
+
     public void sendInitialSeed(int seed) throws IOException {
         out.writeInt(seed);
         out.flush();
@@ -54,7 +47,7 @@ public class NetworkManager {
         return in.readInt();
     }
 
-    // --- Boucle de jeu ---
+
     public void startListening() {
         executor.submit(() -> {
             try {

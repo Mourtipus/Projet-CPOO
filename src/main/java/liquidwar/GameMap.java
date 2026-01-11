@@ -12,17 +12,17 @@ public class GameMap {
     private final int width;
     private final int height;
     private final boolean[] obstacles;
-    private final int seed; // La graine partagée en réseau
+    private final int seed; // la graine partagée en réseau
     private final MapTheme theme;
 
-    // Constructeur fusionné
+  
     public GameMap(int width, int height, String mapName, int seed) {
         this.width = width;
         this.height = height;
-        this.seed = seed; // On utilise la seed fournie (importante pour le réseau)
+        this.seed = seed; // On utilise la seed fournie pour le mode réseau
         this.obstacles = new boolean[width * height];
         
-        // 1. Choix du thème (TA PARTIE)
+        // choix des maps
         if (mapName != null) {
             if (mapName.contains("level1")) this.theme = MapTheme.ALGERIA;
             else if (mapName.contains("eiffel")) this.theme = MapTheme.PARIS;
@@ -32,19 +32,18 @@ public class GameMap {
             this.theme = MapTheme.STANDARD;
         }
 
-        // 2. Chargement (FUSION)
-        // Si c'est un fichier texte, on charge le texte
+        //si c'est un .txt on charge la map
         if (mapName != null && mapName.endsWith(".txt")) {
             loadFromText(mapName);
         } else {
-            // Sinon (RANDOM ou null), on génère avec la seed partagée !
+            // sinon on génère random avec la seed partagée
             generateRandom();
         }
 
         keepLargestZoneOnly(); 
     }
 
-    // --- Tes méthodes existantes ---
+ 
     private void keepLargestZoneOnly() {
         boolean[] visited = new boolean[width * height];
         List<List<Integer>> regions = new ArrayList<>();
@@ -115,7 +114,6 @@ public class GameMap {
         Arrays.fill(obstacles, false);
         double scale = 0.02;
         double threshold = 0.1;
-        // PARTIE AMI : On utilise la seed pour le bruit
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 if (PerlinNoise.noise(x * scale, y * scale, seed) > threshold) set(x, y, true);
