@@ -18,7 +18,6 @@ public class GameView {
     private final PixelWriter pixelWriter;
     private final int[] rawPixels; 
     
-    // Optimisation : Cache du fond (Murs + Couleurs)
     private final int[] cachedBackground;
 
     private boolean debugMode = false;
@@ -35,13 +34,12 @@ public class GameView {
         this.rawPixels = new int[size];
         this.cachedBackground = new int[size];
         
-        // On calcule le fond une fois pour toutes au démarrage
+        // on calcule le fond une fois pour toutes au démarrage
         precomputeBackground();
     }
 
     private void precomputeBackground() {
         int width = model.getWidth();
-        // On récupère le thème (qui ne contient plus d'image, juste des couleurs)
         MapTheme theme = model.getMap().getTheme();
         
         int wallColor = theme.wallColor();
@@ -52,11 +50,11 @@ public class GameView {
             int x = i % width;
             int y = i / width;
 
-            // 1. MUR
+
             if (model.isObstacle(x, y)) {
                 cachedBackground[i] = wallColor;
             } 
-            // 2. FOND (Bicolore Gauche/Droite)
+
             else {
                 if (x < width / 2) {
                     cachedBackground[i] = bgLeft;
@@ -80,10 +78,8 @@ public class GameView {
         int width = model.getWidth();
         int height = model.getHeight();
 
-        // 1. COPIE RAPIDE DU FOND DEPUIS LE CACHE
         System.arraycopy(cachedBackground, 0, rawPixels, 0, cachedBackground.length);
 
-        // 2. RENDU DES PARTICULES PAR DESSUS
         for (Player p : model.getAllPlayers()) {
             int baseColor = p.getColorInt(); 
             for (Particle part : p.getParticles()) {
@@ -96,11 +92,11 @@ public class GameView {
             }
         }
 
-        // 3. AFFICHAGE A L'ECRAN
+        // affichage final
         pixelWriter.setPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), rawPixels, 0, width);
         gc.drawImage(bufferImage, 0, 0);
         
-        // 4. CURSEURS
+
         for (Player p : model.getAllPlayers()) {
             drawCursor(p);
         }
@@ -108,7 +104,6 @@ public class GameView {
         long endRender = System.nanoTime();
         this.lastRenderTimeMs = (endRender - startRender) / 1_000_000.0;
 
-        // 5. DEBUG & UI
         if (debugMode) {
             drawDebugInfo(fps);
         }
@@ -145,18 +140,18 @@ public class GameView {
         double hudHeight = 30;
         double currentX = 0;
 
-        // On dessine un segment par joueur
+        // on dessine une barre pour chaque joueur
         for (Player p : players) {
             int count = p.getParticles().size();
             if (count == 0) continue;
 
             double segmentWidth = (double) count / totalParticles * canvasWidth;
             
-            // Couleur sombre du joueur pour la barre
+            // dessin du segment coloré
             gc.setFill(intToColor(p.getColorInt()).darker().darker());
             gc.fillRect(currentX, 0, segmentWidth, hudHeight);
             
-            // Affichage du texte par dessus le segment (si assez large)
+            // affichage du texte
             if (segmentWidth > 60) {
                 gc.setFill(Color.WHITE);
                 gc.setFont(Font.font("Arial", FontWeight.BOLD, 12));
@@ -168,7 +163,7 @@ public class GameView {
         }
     }
 
-
+    // verifie si un joueur a gagné
     private void checkAndDrawVictory() {
         Player[] players = model.getAllPlayers();
         int c0 = players[0].getParticles().size();
@@ -202,7 +197,7 @@ public class GameView {
         gc.setLineWidth(2);
         gc.strokeOval(cx - 10, cy - 10, 20, 20);
     }
-
+//pour l'éclairage des particules
     private int applyLighting(int color, int life) {
         if (life >= GameModel.ENERGIE_MAX) return color;
         double ratio = (double) life / GameModel.ENERGIE_MAX;

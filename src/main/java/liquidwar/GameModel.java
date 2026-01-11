@@ -31,17 +31,15 @@ public class GameModel {
         this.physicsSystem = new PhysicsSystem();
         this.players = new Player[numPlayers];
         
-        // Random partagé pour les particules (CRUCIAL POUR RÉSEAU)
+    
         Random rng = new Random(seed);
         
-        int[] colors = {0xFFFF0000, 0xFF00FF00, 0xFF00FFFF, 0xFFFFFF00};
+        int[] colors = {0xFFFF0000, 0xFF00FF00, 0xFF00FFFF, 0xFFFFFF00}; // Rouge, Vert, Bleu, Jaune
         int[][] starts = {{width/4, height/4}, {3*width/4, 3*height/4}, {3*width/4, height/4}, {width/4, 3*height/4}};
 
         for (int i = 0; i < numPlayers; i++) {
             int targetX = starts[i % 4][0];
             int targetY = starts[i % 4][1];
-
-            // CORRECTION ICI : Si le point de départ est un mur, on cherche une place libre
             if (map.isObstacle(targetX, targetY)) {
                 int[] safe = findSafeSpawn(targetX, targetY);
                 targetX = safe[0];
@@ -55,21 +53,17 @@ public class GameModel {
         
         boolean[] occ = new boolean[width * height];
         for (Player p : players) {
-            // Spawn déterministe avec la seed partagée
             p.spawnSafeParticlesDeterminist(numPlayers > 2 ? 1500 : 2000, width, height, map.getRawData(), occ, rng);
         }
     }
 
     private int[] findSafeSpawn(int startX, int startY) {
-        // On cherche en "carrés concentriques" autour du point (rayon 1, puis 2, puis 3...)
-        // jusqu'à trouver un pixel vide.
         int radius = 1;
-        int maxRadius = Math.max(width, height); // Sécurité pour ne pas boucler à l'infini
+        int maxRadius = Math.max(width, height);
 
         while (radius < maxRadius) {
             for (int y = startY - radius; y <= startY + radius; y++) {
                 for (int x = startX - radius; x <= startX + radius; x++) {
-                    // On vérifie juste si on est dans la map et si c'est libre
                     if (x >= 0 && x < width && y >= 0 && y < height) {
                         if (!map.isObstacle(x, y)) {
                             return new int[]{x, y}; // Trouvé !
@@ -77,21 +71,22 @@ public class GameModel {
                     }
                 }
             }
-            radius += 10; // On élargit la recherche (pas de 10 pour aller plus vite)
+            radius += 10;
         }
-        return new int[]{startX, startY}; // Cas désespéré (map pleine ?)
+        return new int[]{startX, startY};
     }
 
-    // ... (Le reste est standard, copie juste update/calculs) ...
-    public void update() {
+  
+   public void update() {
         if (gameOver) return;
         rebuildOccupancy();
         gradientCalcul();
         physicsSystem.update(this); 
-        reconcileTeams(); 
+        reconcileTeams();    // gère les particules mortes et les conversions
         for (Player p : players) p.think(this);
         checkVictory();
     }
+
 
     private void gradientCalcul() {
         List<Thread> threads = new ArrayList<>();
@@ -104,18 +99,49 @@ public class GameModel {
         threads.forEach(t -> { try { t.join(); } catch (Exception ignored) {} });
     }
 
+    // gère les particules mortes et les conversions
     private void reconcileTeams() {
         List<Particle> conv = new ArrayList<>();
         for (int i = 0; i < players.length; i++) {
             var it = players[i].getParticles().iterator();
             while(it.hasNext()) {
                 Particle p = it.next();
-                if (p.isDead()) { it.remove(); p.convertTo((i + 1) % players.length); conv.add(p); }
+                if (p.isDead()) {
+                    it.remove();
+                    
+                    // appel à findkiller pour déterminer le tueur
+                    int killerId = findKiller(p.getX(), p.getY(), i);
+                    p.convertTo(killerId);
+                    
+                    conv.add(p);
+                }
                 else p.heal(1);
             }
         }
+        // ajouter les particules converties
         conv.forEach(p -> players[p.getPlayerId()].addParticle(p));
     }
+
+    // trouve l'attaquant le plus proche autour de la particule morte, pour bien convertir
+    private int findKiller(int x, int y, int victimId) {
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (dx == 0 && dy == 0) continue;
+                int nx = x + dx;
+                int ny = y + dy;
+                if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+                    int neighborOwner = ownerMap[ny * width + nx];
+                    //si y'a une autre particule que la notre, c'est lui le tueur
+                    if (neighborOwner != -1 && neighborOwner != victimId) {
+                        return neighborOwner;
+                    }
+                }
+            }
+        }
+        
+        return (victimId + 1) % players.length;
+    }
+
 
     private void rebuildOccupancy() {
         Arrays.fill(ownerMap, -1); Arrays.fill(particleAt, null);

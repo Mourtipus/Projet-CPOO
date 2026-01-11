@@ -1,7 +1,7 @@
 package liquidwar;
 public class PerlinNoise {
     
-
+    //une de nos 1ère fonctions pour créer du bruit afin de générer des maps
     public static double noise(double x, double y, int seed) {
 
         double n = 0;

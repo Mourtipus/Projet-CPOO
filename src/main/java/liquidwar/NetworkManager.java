@@ -5,10 +5,9 @@ import java.net.*;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * Gère la communication réseau.
- * On utilise le pattern singleton pour etre sur de n'avoir qu'une instance
- */
+//communication réseau.
+//On utilise le pattern singleton pour etre sur de n'avoir qu'une instance
+
 public class NetworkManager {
     
     //instance unique stockée ici
@@ -31,14 +30,12 @@ public class NetworkManager {
     // Position distante mise à jour en temps réel
     public volatile int remoteX, remoteY;
 
-    // 3. Constructeur PRIVÉ (Personne ne peut faire "new" à part cette classe)
+    //  Constructeur privé (Personne ne peut faire "new" à part cette classe)
     private NetworkManager() {
         this.executor = Executors.newSingleThreadExecutor();
     }
 
-    /**
-     * Attend une connexion sans bloquer l'UI.
-     */
+    
     public void host() throws IOException {
         try (ServerSocket serverSocket = new ServerSocket(PORT)) {
             System.out.println("Serveur : Attente d'un joueur...");
@@ -48,9 +45,7 @@ public class NetworkManager {
         setupStreams();
     }
 
-    /**
-     * Se connecte à l'hôte.
-     */
+    
     public void connect(String ip) throws IOException {
         this.socket = new Socket(ip, PORT);
         setupStreams();
@@ -61,7 +56,7 @@ public class NetworkManager {
         this.in = new DataInputStream(socket.getInputStream());
     }
 
-    // --- Phase d'initialisation ---
+    
     public void sendInitialSeed(int seed) throws IOException {
         out.writeInt(seed);
         out.flush();
@@ -71,7 +66,6 @@ public class NetworkManager {
         return in.readInt();
     }
 
-    // --- Boucle de jeu ---
     public void startListening() {
         executor.submit(() -> {
             try {
@@ -95,17 +89,14 @@ public class NetworkManager {
         } catch (IOException ignored) {}
     }
 
-    /**
-     * Arrête tout et détruit le Singleton pour permettre une nouvelle partie propre.
-     */
     public void stop() {
         try {
             if (socket != null) socket.close();
             executor.shutdownNow();
         } catch (IOException ignored) {}
         
-        // 4. IMPORTANT : On remet l'instance à null.
-        // Comme ça, la prochaine fois qu'on appelle getInstance(), on aura un objet neuf.
+        // On remet l'instance à null.
+        // Comme ça la prochaine fois qu'on appelle getInstance() l'objet sera neuf.
         instance = null;
     }
 }

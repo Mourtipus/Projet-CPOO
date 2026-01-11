@@ -22,41 +22,30 @@ public class GameMap {
         this.seed = seed;
         this.obstacles = new boolean[width * height];
         
-        // --- NOUVELLE GESTION DES COULEURS ---
-        
-        // 1. On crée un générateur aléatoire basé sur la graine de la partie
-        // Cela garantit que tous les joueurs en réseau voient la même couleur !
         Random colorRng = new Random(seed);
-
-        // 2. Couleur de fond : Toujours la même (Gris très foncé, presque noir)
-        // 0xFF101010 est un gris anthracite élégant
         int fixedBackground = 0xFF101010; 
-
-        // 3. Couleur des murs : Aléatoire mais "VIVE" (pour bien contraster)
-        // On génère des composantes R, G, B assez hautes (> 100) pour éviter les murs sombres
         int r = 100 + colorRng.nextInt(155);
         int g = 100 + colorRng.nextInt(155);
         int b = 100 + colorRng.nextInt(155);
         
-        // On construit la couleur ARGB (Alpha = 255 -> 0xFF)
+        // On construit la couleur aléatoire
         int randomWallColor = 0xFF000000 | (r << 16) | (g << 8) | b;
 
-        // 4. On assigne le thème
-        // Fond gauche et droite identiques = Fond uni
+        // on assigne le thème
         this.theme = new MapTheme(randomWallColor, fixedBackground, fixedBackground);
 
-        // --- CHARGEMENT DE LA MAP (Inchangé) ---
         
+        //si c'est un .txt (custom) on charge la map
         if (mapName != null && mapName.endsWith(".txt")) {
             loadFromText(mapName);
         } else {
+            // sinon on génère random avec la seed partagée
             generateRandom();
         }
 
         keepLargestZoneOnly(); 
     }
 
-    // --- Tes méthodes existantes ---
     private void keepLargestZoneOnly() {
         boolean[] visited = new boolean[width * height];
         List<List<Integer>> regions = new ArrayList<>();
@@ -127,7 +116,6 @@ public class GameMap {
         Arrays.fill(obstacles, false);
         double scale = 0.02;
         double threshold = 0.1;
-        // PARTIE AMI : On utilise la seed pour le bruit
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 if (PerlinNoise.noise(x * scale, y * scale, seed) > threshold) set(x, y, true);
